@@ -1,0 +1,18 @@
+{
+  "name": "Matematička potera",
+  "short_name": "Potera Mat",
+  "description": "Interaktivni kviz iz matematike za 1–8. razred osnovne škole po uzoru na Poteru, usklađen sa godišnjim planom gradiva.",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#07111c",
+  "theme_color": "#07111c",
+  "lang": "sr-Latn",
+  "icons": [
+    {
+      "src": "./assets/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

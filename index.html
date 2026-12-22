@@ -1,0 +1,657 @@
+<!DOCTYPE html>
+<html lang="sr-Latn" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="description" content="Matematička potera — besplatan interaktivni kviz iz matematike za učenike od 1. do 8. razreda osnovne škole po uzoru na kviz Potera. Automatski prati godišnji plan gradiva po datumu i nudi igru protiv računara ili protiv čoveka na jednom uređaju." />
+  <meta name="theme-color" content="#07111c" />
+  <meta property="og:type" content="website" />
+  <meta property="og:locale" content="sr_RS" />
+  <meta property="og:title" content="Matematička potera — Kviz iz matematike (1–8. razred)" />
+  <meta property="og:description" content="Brzopotezna runda, Tabla za beg i Finalna potera! Kviz prilagođen razredu i datumu u školskoj godini — protiv AI Tragača ili prijatelja na istom uređaju." />
+  <link rel="icon" href="./assets/icon.svg" type="image/svg+xml" />
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <title>Matematička potera — Kviz iz matematike za osnovnu školu</title>
+  <script>
+    (function () {
+      try {
+        var t = localStorage.getItem('matematicka_potera_theme');
+        if (t === 'light' || t === 'dark') document.documentElement.setAttribute('data-theme', t);
+      } catch (e) {}
+    })();
+  </script>
+  <link rel="stylesheet" href="./assets/css/style.css" />
+  <script src="./assets/js/icons.js" defer></script>
+  <script src="./assets/js/math-format.js" defer></script>
+  <script src="./assets/js/curriculum.js" defer></script>
+  <script src="./assets/js/questions-lower.js" defer></script>
+  <script src="./assets/js/questions-upper.js" defer></script>
+  <script src="./assets/js/questions.js" defer></script>
+  <script src="./assets/js/diagrams.js" defer></script>
+  <script src="./assets/js/sound.js" defer></script>
+  <script src="./assets/js/scratchpad.js" defer></script>
+  <script src="./assets/js/game.js" defer></script>
+</head>
+<body>
+  <canvas id="confetti-canvas" class="confetti-canvas hidden" aria-hidden="true"></canvas>
+
+  <div class="app-shell">
+    <!-- GORNJA TRAKA -->
+    <header class="site-header">
+      <div class="header-inner">
+        <button id="btn-home" type="button" class="brand-btn" aria-label="Matematička potera — početni ekran">
+          <span class="brand-badge" aria-hidden="true">
+            <span class="badge-bar bar-red"></span>
+            <span class="badge-bar bar-cyan"></span>
+            <span class="badge-bar bar-gold"></span>
+          </span>
+          <span class="brand-text">
+            <span class="brand-title">Matematička potera</span>
+            <span id="header-subtitle" class="brand-subtitle">Osnovna škola · 1–8. razred</span>
+          </span>
+        </button>
+
+        <div class="header-actions">
+          <a href="https://milosprofessor.github.io/" class="pill-btn" title="Nazad na Obrazovne platforme">
+            <span data-icon="arrow-left" data-icon-class="ui-icon ui-icon-sm"></span>
+            <span class="label-desktop">Portal</span>
+          </a>
+
+          <button id="btn-scratchpad" type="button" class="pill-btn hidden" title="Otvori pomoćni papir za računanje">
+            <span data-icon="pencil" data-icon-class="ui-icon ui-icon-sm"></span>
+            <span class="label-sm">Papir</span>
+          </button>
+
+          <button id="btn-curriculum-top" type="button" class="pill-btn" title="Pogledaj godišnji plan gradiva">
+            <span data-icon="book" data-icon-class="ui-icon ui-icon-sm"></span>
+            <span class="label-sm">Plan gradiva</span>
+          </button>
+
+          <button id="btn-theme" type="button" class="pill-btn icon-btn" aria-label="Promeni temu" title="Svetla / tamna tema">
+            <span data-icon="sun" data-icon-class="ui-icon"></span>
+          </button>
+
+          <button id="btn-mute" type="button" class="pill-btn icon-btn" aria-label="Uključi ili isključi zvuk" title="Zvuk">
+            <span data-icon="volume-2" data-icon-class="ui-icon"></span>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <main class="main-wrap">
+      <!-- ==================== EKRAN 1: PRIJAVA I PODEŠAVANJE ==================== -->
+      <section id="screen-lobby" class="screen" aria-labelledby="lobby-title">
+        <div class="lobby-hero">
+          <h1 id="lobby-title">Pobegni Tragaču znanjem iz matematike.</h1>
+          <p class="lobby-lead">
+            Izaberi razred i režim igre. Aplikacija automatski gleda današnji datum i bira <strong>samo gradivo koje si do sada učio</strong> u svom i ranijim razredima.
+          </p>
+        </div>
+
+        <div class="lobby-grid">
+          <!-- LEVA KOLONA: PRIJAVA, RAZRED, MOD -->
+          <div class="panel setup-panel">
+            <!-- 1. Izbor moda -->
+            <div class="setup-block">
+              <div class="block-head">
+                <span class="step-tag">1</span>
+                <h2>Izaberi protivnika (mod igre)</h2>
+              </div>
+              <div class="mode-grid" role="radiogroup" aria-label="Mod igre">
+                <button type="button" id="mode-ai" class="mode-card active" data-mode="ai" aria-pressed="true">
+                  <span class="mode-icon mode-icon-cyan" data-icon="cpu" data-icon-class="ui-icon"></span>
+                  <span class="mode-body">
+                    <strong>Protiv računara (AI Tragač)</strong>
+                    <small>Igraj sam protiv virtuelnog Tragača na 3 nivoa težine.</small>
+                  </span>
+                </button>
+                <button type="button" id="mode-human" class="mode-card" data-mode="human" aria-pressed="false">
+                  <span class="mode-icon mode-icon-red" data-icon="users" data-icon-class="ui-icon"></span>
+                  <span class="mode-body">
+                    <strong>Protiv čoveka (2 igrača)</strong>
+                    <small>Takmičar i Tragač igraju na istom telefonu ili računaru.</small>
+                  </span>
+                </button>
+              </div>
+
+              <!-- Opcije za AI Tragača -->
+              <div id="ai-options" class="sub-panel">
+                <label class="field-label">Izaberi AI Tragača</label>
+                <div class="chaser-pills" id="ai-level-group">
+                  <button type="button" class="chaser-pill" data-level="easy">
+                    <strong>Luka „Brzi“</strong>
+                    <span>Osnovni · ~72%</span>
+                  </button>
+                  <button type="button" class="chaser-pill active" data-level="medium">
+                    <strong>Milica „Analitičar“</strong>
+                    <span>Srednji · ~84%</span>
+                  </button>
+                  <button type="button" class="chaser-pill" data-level="hard">
+                    <strong>Prof. Arhimed</strong>
+                    <span>Velemajstor · ~92%</span>
+                  </button>
+                </div>
+              </div>
+
+              <!-- Opcije za 2 igrača -->
+              <div id="human-options" class="sub-panel hidden">
+                <label class="field-label">Način odgovaranja na Tabli za beg (1 uređaj)</label>
+                <div class="two-p-methods">
+                  <button type="button" id="input-pass" class="method-pill active" data-input="pass">
+                    <span data-icon="smartphone" data-icon-class="ui-icon ui-icon-sm"></span>
+                    <span><strong>Predaja uređaja</strong><small>Tajno zaključavanje — idealno za telefon i tablet</small></span>
+                  </button>
+                  <button type="button" id="input-keys" class="method-pill" data-input="keys">
+                    <span data-icon="keyboard" data-icon-class="ui-icon ui-icon-sm"></span>
+                    <span><strong>Tastatura istovremeno</strong><small>Računar: Takmičar [1-2-3], Tragač [8-9-0]</small></span>
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <!-- 2. Prijava učenika -->
+            <div class="setup-block">
+              <div class="block-head">
+                <span class="step-tag">2</span>
+                <h2>Prijava igrača</h2>
+              </div>
+              <div class="inputs-row">
+                <div class="input-group">
+                  <label for="input-player-name" class="field-label">Ime takmičara</label>
+                  <input id="input-player-name" type="text" class="text-input" maxlength="24" placeholder="npr. Marko" value="Takmičar" />
+                </div>
+                <div id="chaser-name-wrap" class="input-group hidden">
+                  <label for="input-chaser-name" class="field-label">Ime Tragača (2. igrač)</label>
+                  <input id="input-chaser-name" type="text" class="text-input" maxlength="24" placeholder="npr. Jelena" value="Tragač" />
+                </div>
+              </div>
+            </div>
+
+            <!-- 3. Izbor razreda -->
+            <div class="setup-block">
+              <div class="block-head">
+                <span class="step-tag">3</span>
+                <h2>Koji si razred osnovne škole?</h2>
+              </div>
+              <div class="grade-groups">
+                <div class="grade-group-label">Mlađi razredi (1–4)</div>
+                <div class="grade-grid" id="grade-grid-lower">
+                  <button type="button" class="grade-btn" data-grade="1"><strong>1.</strong><span>razred</span></button>
+                  <button type="button" class="grade-btn" data-grade="2"><strong>2.</strong><span>razred</span></button>
+                  <button type="button" class="grade-btn" data-grade="3"><strong>3.</strong><span>razred</span></button>
+                  <button type="button" class="grade-btn" data-grade="4"><strong>4.</strong><span>razred</span></button>
+                </div>
+                <div class="grade-group-label">Stariji razredi (5–8)</div>
+                <div class="grade-grid" id="grade-grid-upper">
+                  <button type="button" class="grade-btn active" data-grade="5"><strong>5.</strong><span>razred</span></button>
+                  <button type="button" class="grade-btn" data-grade="6"><strong>6.</strong><span>razred</span></button>
+                  <button type="button" class="grade-btn" data-grade="7"><strong>7.</strong><span>razred</span></button>
+                  <button type="button" class="grade-btn" data-grade="8"><strong>8.</strong><span>razred</span></button>
+                </div>
+              </div>
+            </div>
+
+            <div class="start-footer">
+              <button id="btn-start-game" type="button" class="btn btn-primary btn-lg">
+                <span>Započni Matematičku poteru</span>
+                <span data-icon="arrow-right" data-icon-class="ui-icon"></span>
+              </button>
+              <div class="phase-strip" aria-label="Tri faze igre">
+                <span><strong>1.</strong> Brzopotezna (60s)</span>
+                <span><strong>2.</strong> Tabla za beg</span>
+                <span><strong>3.</strong> Finalna potera (2 min)</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- DESNA KOLONA: KALENDAR I PLAN GRADIVA -->
+          <aside class="panel curriculum-panel" aria-labelledby="curr-panel-title">
+            <div class="curr-header">
+              <div class="curr-date-badge">
+                <span data-icon="calendar" data-icon-class="ui-icon ui-icon-sm"></span>
+                <span id="curr-date-text">Današnji datum</span>
+              </div>
+              <span id="curr-semester-tag" class="semester-tag">1. polugodište</span>
+            </div>
+
+            <h2 id="curr-panel-title" class="curr-title">Plan gradiva za <span id="curr-grade-label">5. razred</span></h2>
+            <p id="curr-summary-text" class="curr-desc"></p>
+
+            <div class="progress-track" aria-hidden="true">
+              <div id="curr-progress-bar" class="progress-fill" style="width: 50%"></div>
+            </div>
+
+            <div class="curr-stats-row">
+              <div class="curr-stat">
+                <strong id="stat-curr-unlocked">0</strong>
+                <span>oblasti iz tekućeg razreda</span>
+              </div>
+              <div class="curr-stat">
+                <strong id="stat-earlier-unlocked">0</strong>
+                <span>oblasti iz ranijih razreda</span>
+              </div>
+              <div class="curr-stat stat-locked">
+                <strong id="stat-curr-locked">0</strong>
+                <span>tek sledi (isključeno)</span>
+              </div>
+            </div>
+
+            <div class="topic-preview-list" id="curr-topic-preview"></div>
+
+            <div class="curr-actions">
+              <button id="btn-open-curriculum" type="button" class="btn btn-secondary btn-sm">
+                <span data-icon="book" data-icon-class="ui-icon ui-icon-sm"></span>
+                <span>Detaljan plan i test datuma</span>
+              </button>
+            </div>
+
+            <div id="lobby-record-box" class="record-box hidden">
+              <span data-icon="trophy" data-icon-class="ui-icon ui-icon-sm"></span>
+              <span id="lobby-record-text"></span>
+            </div>
+          </aside>
+        </div>
+      </section>
+
+      <!-- ==================== EKRAN 2: FAZA 1 — BRZOPOTEZNA RUNDA ==================== -->
+      <section id="screen-cashbuilder" class="screen hidden" aria-labelledby="cb-heading">
+        <div class="phase-header">
+          <div class="phase-title-wrap">
+            <span class="phase-kicker">FAZA 1 OD 3 · BRZOPOTEZNA RUNDA</span>
+            <h2 id="cb-heading">Osvoji početnu sumu za 60 sekundi</h2>
+          </div>
+          <div class="hud-row">
+            <div class="hud-box hud-timer" id="cb-timer-box">
+              <span data-icon="clock" data-icon-class="ui-icon ui-icon-sm"></span>
+              <span id="cb-timer" class="tabular">01:00</span>
+            </div>
+            <div class="hud-box hud-bank">
+              <span class="hud-label">Osvojeno</span>
+              <strong id="cb-bank" class="tabular">0 Mat. din.</strong>
+            </div>
+            <div class="hud-box">
+              <span class="hud-label">Tačno</span>
+              <strong id="cb-correct-count" class="tabular">0</strong>
+            </div>
+          </div>
+        </div>
+
+        <div id="cb-intro-card" class="panel intro-stage">
+          <h3 id="cb-intro-player">Spremi se!</h3>
+          <p>Imaš tačno <strong>60 sekundi</strong>. Svaki tačan odgovor donosi <strong>10.000 Mat. din.</strong> u tvoju banku. Ako nisi siguran, pritisni <strong>Dalje</strong> da odmah pređeš na sledeće pitanje.</p>
+          <p id="cb-human-note" class="muted-note hidden">U modu za 2 igrača: sada odgovara samo Takmičar, dok Tragač prati igru.</p>
+          <button id="btn-cb-go" type="button" class="btn btn-primary btn-lg">
+            <span data-icon="zap" data-icon-class="ui-icon"></span>
+            <span>Kreni! (60 sekundi)</span>
+          </button>
+        </div>
+
+        <div id="cb-play-card" class="panel question-stage hidden">
+          <div class="q-meta">
+            <span id="cb-q-grade" class="meta-chip">5. razred</span>
+            <span id="cb-q-topic" class="meta-chip meta-chip-subtle">Oblast</span>
+            <span id="cb-q-feedback" class="inline-feedback" aria-live="polite"></span>
+          </div>
+          <div id="cb-q-diagram" class="diagram-box hidden"></div>
+          <p id="cb-q-text" class="question-text"></p>
+          <div id="cb-options" class="options-grid options-4"></div>
+          <div class="rapid-footer">
+            <button id="btn-cb-skip" type="button" class="btn btn-ghost">Dalje (preskoči) →</button>
+            <span class="kbd-hint">Tastatura: 1–4 za odgovor · Razmak za Dalje</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== EKRAN 3: FAZA 2A — PONUDE TRAGAČA ==================== -->
+      <section id="screen-offers" class="screen hidden" aria-labelledby="offers-heading">
+        <div class="phase-header">
+          <div class="phase-title-wrap">
+            <span class="phase-kicker">FAZA 2 OD 3 · IZBOR PONUDE</span>
+            <h2 id="offers-heading">Suočavanje sa Tragačem</h2>
+          </div>
+          <div class="hud-row">
+            <div class="hud-box hud-bank">
+              <span class="hud-label">Osvojeno u 1. rundi</span>
+              <strong id="offers-earned" class="tabular">0 Mat. din.</strong>
+            </div>
+          </div>
+        </div>
+
+        <!-- Panel za čoveka-tragača da prilagodi ponude (samo u 2P modu) -->
+        <div id="human-offer-setup" class="panel offer-setup-panel hidden">
+          <div class="chaser-banner">
+            <span data-icon="shield" data-icon-class="ui-icon"></span>
+            <div>
+              <strong id="human-offer-chaser-title">Tragač sastavlja ponude</strong>
+              <p>Kao Tragač, odaberi Višu i Nižu ponudu za Takmičara pre nego što mu predaš uređaj.</p>
+            </div>
+          </div>
+          <div class="custom-offer-controls">
+            <div class="offer-adjust-card">
+              <span class="offer-tag offer-tag-high">Viša ponuda (1 korak od Tragača)</span>
+              <div class="adjust-row">
+                <button type="button" id="btn-high-minus" class="btn btn-secondary btn-sm">− 10.000</button>
+                <strong id="custom-high-val" class="tabular">100.000 Mat. din.</strong>
+                <button type="button" id="btn-high-plus" class="btn btn-secondary btn-sm">+ 10.000</button>
+              </div>
+            </div>
+            <div class="offer-adjust-card">
+              <span class="offer-tag offer-tag-low">Niža ponuda (3 koraka od Tragača)</span>
+              <div class="adjust-row">
+                <button type="button" id="btn-low-minus" class="btn btn-secondary btn-sm">− 5.000</button>
+                <strong id="custom-low-val" class="tabular">10.000 Mat. din.</strong>
+                <button type="button" id="btn-low-plus" class="btn btn-secondary btn-sm">+ 5.000</button>
+              </div>
+            </div>
+          </div>
+          <button id="btn-confirm-human-offers" type="button" class="btn btn-primary btn-lg">
+            Potvrdi ponude i predaj Takmičaru →
+          </button>
+        </div>
+
+        <!-- Glavni izbor 3 ponude za takmičara -->
+        <div id="offers-choose-layout" class="offers-layout">
+          <div class="panel board-preview-panel">
+            <h3>Tabla za beg (7 polja)</h3>
+            <div id="offers-mini-board" class="chase-board"></div>
+          </div>
+
+          <div class="panel offers-panel">
+            <div class="chaser-quote-box">
+              <span class="chaser-avatar" id="offers-chaser-avatar">T</span>
+              <div>
+                <strong id="offers-chaser-name">Tragač</strong>
+                <p id="offers-chaser-quote"></p>
+              </div>
+            </div>
+
+            <div class="offers-cards">
+              <button type="button" id="btn-offer-high" class="offer-card offer-high" data-offer="high">
+                <div class="offer-card-top">
+                  <span class="offer-tag offer-tag-high">VIŠA PONUDA</span>
+                  <span class="offer-risk">1 korak ispred Tragača · 6 koraka do Baze</span>
+                </div>
+                <strong id="offer-high-amount" class="offer-amount tabular">0 Mat. din.</strong>
+                <span class="offer-sub">Najveća nagrada, najveći rizik!</span>
+              </button>
+
+              <button type="button" id="btn-offer-mid" class="offer-card offer-mid" data-offer="mid">
+                <div class="offer-card-top">
+                  <span class="offer-tag offer-tag-mid">SREDNJA PONUDA (OSVOJENA SUMA)</span>
+                  <span class="offer-risk">2 koraka ispred Tragača · 5 koraka do Baze</span>
+                </div>
+                <strong id="offer-mid-amount" class="offer-amount tabular">0 Mat. din.</strong>
+                <span class="offer-sub">Klasičan balans nagrade i prednosti.</span>
+              </button>
+
+              <button type="button" id="btn-offer-low" class="offer-card offer-low" data-offer="low">
+                <div class="offer-card-top">
+                  <span class="offer-tag offer-tag-low">NIŽA PONUDA</span>
+                  <span class="offer-risk">3 koraka ispred Tragača · 4 koraka do Baze</span>
+                </div>
+                <strong id="offer-low-amount" class="offer-amount tabular">0 Mat. din.</strong>
+                <span class="offer-sub">Sigurniji beg do Finalne potere.</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== EKRAN 4: FAZA 2B — TABLA ZA BEG ==================== -->
+      <section id="screen-board" class="screen hidden" aria-labelledby="board-heading">
+        <div class="phase-header">
+          <div class="phase-title-wrap">
+            <span class="phase-kicker">FAZA 2 OD 3 · TABLA ZA BEG</span>
+            <h2 id="board-heading">Stigni do Baze pre Tragača!</h2>
+          </div>
+          <div class="hud-row">
+            <div class="hud-box hud-bank">
+              <span class="hud-label">U igri</span>
+              <strong id="board-stake" class="tabular">0 Mat. din.</strong>
+            </div>
+            <div class="hud-box">
+              <span class="hud-label">Razmak</span>
+              <strong id="board-gap" class="tabular">2 koraka</strong>
+            </div>
+          </div>
+        </div>
+
+        <div class="board-play-layout">
+          <!-- LEVO: VIZUELNA TABLA POTERE -->
+          <div class="panel board-column">
+            <div class="board-legend">
+              <span class="legend-item"><i class="dot dot-red"></i> <span id="legend-chaser">Tragač</span></span>
+              <span class="legend-item"><i class="dot dot-cyan"></i> <span id="legend-player">Takmičar</span></span>
+            </div>
+            <div id="live-chase-board" class="chase-board" aria-live="polite"></div>
+          </div>
+
+          <!-- DESNO: PITANJE + STATUS OBA IGRAČA -->
+          <div class="panel board-question-column">
+            <!-- Status traka (ko je zaključao odgovor) -->
+            <div class="duel-status-bar">
+              <div id="status-player-pill" class="duel-pill duel-player">
+                <span data-icon="user" data-icon-class="ui-icon ui-icon-sm"></span>
+                <span id="status-player-text">Takmičar bira...</span>
+              </div>
+              <div id="status-chaser-pill" class="duel-pill duel-chaser">
+                <span data-icon="shield" data-icon-class="ui-icon ui-icon-sm"></span>
+                <span id="status-chaser-text">Tragač razmišlja...</span>
+              </div>
+            </div>
+
+            <!-- PRIVACY ZAVESA za 2P Pass-and-Play -->
+            <div id="privacy-curtain" class="privacy-curtain hidden">
+              <span class="curtain-icon" data-icon="eye-off" data-icon-class="ui-icon"></span>
+              <h3 id="curtain-title">Predaj uređaj Tragaču</h3>
+              <p id="curtain-desc">Odgovor je tajno zaključan. Neka drugi igrač preuzme uređaj i klikne dugme ispod.</p>
+              <button id="btn-curtain-continue" type="button" class="btn btn-primary btn-lg">Prikaži pitanje →</button>
+            </div>
+
+            <!-- AKTIVNO PITANJE NA TABLI (A, B, C) -->
+            <div id="board-q-body">
+              <div class="q-meta">
+                <span id="board-q-grade" class="meta-chip">5. razred</span>
+                <span id="board-q-topic" class="meta-chip meta-chip-subtle">Oblast</span>
+                <span id="board-turn-badge" class="turn-badge hidden">Na potezu</span>
+              </div>
+
+              <div id="board-q-diagram" class="diagram-box hidden"></div>
+              <p id="board-q-text" class="question-text"></p>
+
+              <!-- 3 opcije A, B, C -->
+              <div id="board-options" class="options-grid options-3"></div>
+
+              <!-- Hint za 2P tastaturu -->
+              <div id="board-keys-guide" class="keys-guide hidden">
+                <span class="kg-player"><strong id="kg-player-name">Takmičar</strong>: tasteri <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> (za A, B, C)</span>
+                <span class="kg-chaser"><strong id="kg-chaser-name">Tragač</strong>: tasteri <kbd>8</kbd> <kbd>9</kbd> <kbd>0</kbd> (za A, B, C)</span>
+              </div>
+
+              <!-- Otkrivanje i objašnjenje -->
+              <div id="board-reveal-box" class="reveal-box hidden">
+                <div id="board-reveal-summary" class="reveal-summary"></div>
+                <p id="board-reveal-explanation" class="reveal-explanation"></p>
+                <button id="btn-board-next" type="button" class="btn btn-primary">Sledeće pitanje →</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== EKRAN 5: FAZA 3 — FINALNA POTERA ==================== -->
+      <section id="screen-final" class="screen hidden" aria-labelledby="final-heading">
+        <div class="phase-header">
+          <div class="phase-title-wrap">
+            <span class="phase-kicker">FAZA 3 OD 3 · FINALNA POTERA</span>
+            <h2 id="final-heading">Finalna trka za pobedu!</h2>
+          </div>
+          <div class="hud-row">
+            <div class="hud-box hud-timer" id="final-timer-box">
+              <span data-icon="clock" data-icon-class="ui-icon ui-icon-sm"></span>
+              <span id="final-timer" class="tabular">02:00</span>
+            </div>
+            <div class="hud-box hud-bank">
+              <span class="hud-label">Nagrada</span>
+              <strong id="final-prize" class="tabular">0 Mat. din.</strong>
+            </div>
+          </div>
+        </div>
+
+        <!-- Horizontalna traka Finalne potere -->
+        <div class="panel final-track-panel">
+          <div class="final-scores-row">
+            <div class="final-score-badge score-chaser">
+              <span id="final-chaser-label">Tragač</span>
+              <strong id="final-chaser-steps" class="tabular">0</strong>
+            </div>
+            <div id="final-status-banner" class="final-status-banner">Prednost Takmičara</div>
+            <div class="final-score-badge score-player">
+              <span id="final-player-label">Takmičar</span>
+              <strong id="final-player-steps" class="tabular">1</strong>
+            </div>
+          </div>
+          <div id="final-step-cells" class="final-step-cells"></div>
+        </div>
+
+        <!-- Intro pre 1. ili 2. polovine Finalne potere -->
+        <div id="final-intro-card" class="panel intro-stage">
+          <h3 id="final-intro-title">Finalna potera — tvojih 2 minuta!</h3>
+          <p id="final-intro-desc"></p>
+          <button id="btn-final-go" type="button" class="btn btn-primary btn-lg">
+            <span data-icon="flame" data-icon-class="ui-icon"></span>
+            <span id="btn-final-go-label">Pokreni Finalnu poteru!</span>
+          </button>
+        </div>
+
+        <!-- Aktivno pitanje u Finalnoj poteri (Takmičar, Čovek-Tragač, ili Pushback!) -->
+        <div id="final-play-card" class="panel question-stage hidden">
+          <div id="pushback-banner" class="pushback-banner hidden">
+            <span data-icon="rotate-ccw" data-icon-class="ui-icon"></span>
+            <div>
+              <strong>VRAĆANJE TRAGAČA! Vreme je zaustavljeno!</strong>
+              <span id="pushback-sub">Odgovori tačno da vratiš Tragača 1 korak unazad.</span>
+            </div>
+          </div>
+
+          <div class="q-meta">
+            <span id="final-q-grade" class="meta-chip">5. razred</span>
+            <span id="final-q-topic" class="meta-chip meta-chip-subtle">Oblast</span>
+            <span id="final-q-feedback" class="inline-feedback" aria-live="polite"></span>
+          </div>
+
+          <div id="final-q-diagram" class="diagram-box hidden"></div>
+          <p id="final-q-text" class="question-text"></p>
+          <div id="final-options" class="options-grid options-4"></div>
+
+          <div id="final-ai-thinking" class="ai-final-bar hidden">
+            <div class="ai-pulse-dot"></div>
+            <span id="final-ai-status">Tragač rešava zadatak...</span>
+          </div>
+
+          <div id="final-rapid-footer" class="rapid-footer">
+            <button id="btn-final-skip" type="button" class="btn btn-ghost">Dalje (preskoči) →</button>
+            <span class="kbd-hint">Tastatura: 1–4 za odgovor · Razmak za Dalje</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== EKRAN 6: REZULTAT I PREGLED GREŠAKA ==================== -->
+      <section id="screen-result" class="screen hidden" aria-labelledby="result-title">
+        <div class="panel result-hero" id="result-hero">
+          <div class="result-icon" id="result-icon"></div>
+          <span id="result-kicker" class="phase-kicker">KRAJ PARTIJE</span>
+          <h2 id="result-title">Pobeda!</h2>
+          <p id="result-subtitle" class="result-sub"></p>
+          <div class="result-prize-box">
+            <span>Osvojena nagrada</span>
+            <strong id="result-prize" class="tabular">0 Mat. din.</strong>
+          </div>
+
+          <div class="result-stats-grid">
+            <div class="r-stat">
+              <strong id="res-cb-score" class="tabular">0</strong>
+              <span>Brzopotezna (tačno)</span>
+            </div>
+            <div class="r-stat">
+              <strong id="res-board-score" class="tabular">0</strong>
+              <span>Tabla za beg (tačno)</span>
+            </div>
+            <div class="r-stat">
+              <strong id="res-final-score" class="tabular">0</strong>
+              <span>Finalni koraci</span>
+            </div>
+            <div class="r-stat">
+              <strong id="res-pushbacks" class="tabular">0</strong>
+              <span>Vraćanja Tragača</span>
+            </div>
+          </div>
+
+          <div class="result-actions">
+            <button id="btn-play-again" type="button" class="btn btn-primary btn-lg">Igraj ponovo</button>
+            <button id="btn-back-lobby" type="button" class="btn btn-secondary btn-lg">Promeni razred / mod</button>
+          </div>
+        </div>
+
+        <div id="mistakes-panel" class="panel mistakes-panel hidden">
+          <h3>Pregled grešaka i postupaka rešenja</h3>
+          <p class="muted-note">Pogledaj zadatke gde je bilo grešaka kako bi sledeći put pobegao još brže.</p>
+          <div id="mistakes-list" class="mistakes-list"></div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- ==================== MODAL: GODIŠNJI PLAN GRADIVA I TEST DATUMA ==================== -->
+  <div id="modal-curriculum" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-curr-title">
+    <div class="modal-card modal-wide">
+      <div class="modal-head">
+        <div>
+          <h3 id="modal-curr-title">Godišnji plan gradiva po datumu</h3>
+          <p class="muted-note">Zelenom bojom označene su oblasti koje se već obrađuju do izabranog datuma; zaključane oblasti još nisu učene i ne pojavljuju se u kvizu.</p>
+        </div>
+        <button id="btn-curr-close" type="button" class="pill-btn icon-btn" aria-label="Zatvori">
+          <span data-icon="x" data-icon-class="ui-icon"></span>
+        </button>
+      </div>
+
+      <div class="date-sim-bar">
+        <div class="date-sim-left">
+          <label for="input-sim-date" class="field-label">Datum provere (podrazumevano današnji)</label>
+          <input id="input-sim-date" type="date" class="text-input date-input" />
+        </div>
+        <div class="date-sim-right">
+          <button id="btn-reset-today" type="button" class="btn btn-secondary btn-sm">Vrati na današnji datum</button>
+        </div>
+      </div>
+
+      <div id="modal-curr-grade-tabs" class="modal-grade-tabs"></div>
+      <div id="modal-curr-list" class="modal-topic-list"></div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL: POMOĆNI PAPIR ==================== -->
+  <div id="modal-scratchpad" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-scratch-title">
+    <div class="modal-card modal-wide">
+      <div class="modal-head">
+        <h3 id="modal-scratch-title">Pomoćni papir za računanje</h3>
+        <button id="btn-scratchpad-close" type="button" class="pill-btn icon-btn" aria-label="Zatvori pomoćni papir">
+          <span data-icon="x" data-icon-class="ui-icon"></span>
+        </button>
+      </div>
+      <div class="scratch-toolbar">
+        <button type="button" class="scratch-color active" data-color="#22d3ee" style="background:#22d3ee" aria-label="Plava"></button>
+        <button type="button" class="scratch-color" data-color="#f59e0b" style="background:#f59e0b" aria-label="Žuta"></button>
+        <button type="button" class="scratch-color" data-color="#10b981" style="background:#10b981" aria-label="Zelena"></button>
+        <button type="button" class="scratch-color" data-color="#ef4444" style="background:#ef4444" aria-label="Crvena"></button>
+        <button type="button" id="btn-scratch-eraser" class="btn btn-secondary btn-sm">Gumica</button>
+        <button type="button" id="btn-scratchpad-clear" class="btn btn-ghost btn-sm">Obriši sve</button>
+      </div>
+      <div class="scratch-split">
+        <canvas id="scratch-canvas" class="scratch-canvas"></canvas>
+        <textarea id="scratch-notes" class="scratch-notes" placeholder="Brze beleške ili račun..."></textarea>
+      </div>
+    </div>
+  </div>
+</body>
+</html>
