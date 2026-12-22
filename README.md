@@ -5,7 +5,7 @@ Interaktivni kviz iz matematike za učenike od **1. do 8. razreda osnovne škole
 ## Glavne funkcionalnosti
 
 - **Pametan kalendar gradiva (po datumu i razredu):**
-  - Pri prijavi učenik bira svoj razred (`1–8. razred`), a aplikacija automatski čita današnji datum i prati godišnji plan nastave (57 nastavnih oblasti od 1. septembra do 20. juna, uključujući zimski i letnji raspust).
+  - Pri prijavi učenik bira svoj razred (`1–8. razred`), a aplikacija automatski čita današnji datum i prati godišnji plan nastave (64 nastavne oblasti od 1. septembra do 20. juna, uključujući zimski i letnji raspust).
   - Učenik dobija **samo gradivo koje je do tog datuma učio** u svom razredu, kao i obnavljanje iz ranijih razreda — nikada zadatke koji tek slede.
   - Ugrađen pregled godišnjeg plana i opcija simulacije drugog datuma za nastavnike.
 - **Tri autentične faze kviza Potera:**

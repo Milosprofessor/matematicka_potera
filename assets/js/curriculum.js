@@ -1,6 +1,7 @@
 /* ============================================================
    Matematička potera — Godišnji plan i program gradiva (1–8. razred)
-   Usklađeno sa nastavnim planom osnovne škole u Srbiji (ZUOV).
+   Stariji razredi (5–8. razred) usklađeni tačno po godišnjim i mesečnim
+   operativnim planovima (PLANOVI 25/26: Klett 5–7, Kreativni centar 8).
    Školska godina: 1. septembar – 20. jun (letnji raspust otključava ceo razred).
    ============================================================ */
 (function (root) {
@@ -30,7 +31,6 @@
     if (m === 7 || m === 8) return 300; // Letnji raspust
     if (m === 6 && day >= 21) return 300;
 
-    // Kumulativni dani od 1. septembra
     const offsets = {
       9: 0,     // Septembar (30)
       10: 30,   // Oktobar (31)
@@ -45,7 +45,7 @@
     };
 
     if (m === 1 && day <= 18) {
-      // Zimski raspust — gradivo ostaje na kraju 1. polugodišta (kraj decembra)
+      // Zimski raspust — gradivo ostaje na kraju 1. polugodišta
       return 121;
     }
 
@@ -53,7 +53,6 @@
   }
 
   function unlockToSchoolDay(month, day) {
-    // Pomoćna funkcija za definisanje tačke otključavanja oblasti
     const offsets = {
       9: 0, 10: 30, 11: 61, 12: 91,
       1: 122, 2: 153, 3: 181, 4: 212, 5: 242, 6: 273
@@ -109,8 +108,8 @@
   }
 
   /**
-   * 57 nastavnih oblasti od 1. do 8. razreda osnovne škole.
-   * Svaka oblast ima tačan datum (mesec/dan) od kog se smatra obrađenom u nastavi.
+   * 64 nastavne oblasti od 1. do 8. razreda osnovne škole.
+   * Razredi 5–8 prate tačan mesečni raspored iz nastavnih planova (PLANOVI 25/26).
    */
   const CURRICULUM_TOPICS = [
     // ======================== 1. RAZRED ========================
@@ -149,42 +148,49 @@
     { id: 'g4_kvadar_kocka', grade: 4, title: 'Kvadar i kocka (ivice, površina, zapremina)', unlockMonth: 4, unlockDay: 15 },
     { id: 'g4_razlomci_4', grade: 4, title: 'Razlomci istih imenilaca i mešoviti brojevi', unlockMonth: 5, unlockDay: 10 },
 
-    // ======================== 5. RAZRED ========================
-    { id: 'g5_skupovi', grade: 5, title: 'Skupovi (unija, presek, razlika, podskup)', unlockMonth: 9, unlockDay: 1 },
-    { id: 'g5_geometrija_uvod', grade: 5, title: 'Osnovni geometrijski pojmovi i kružnica', unlockMonth: 10, unlockDay: 5 },
-    { id: 'g5_deljivost', grade: 5, title: 'Deljivost prirodnih brojeva (prosti brojevi, NZD, NZS)', unlockMonth: 11, unlockDay: 1 },
-    { id: 'g5_uglovi', grade: 5, title: 'Uglovi (merenje, suplementni, komplementni)', unlockMonth: 12, unlockDay: 1 },
-    { id: 'g5_razlomci_uvod', grade: 5, title: 'Razlomci (skraćivanje, proširivanje, decimalni zapis)', unlockMonth: 1, unlockDay: 25 },
-    { id: 'g5_razlomci_sabiranje', grade: 5, title: 'Sabiranje i oduzimanje razlomaka i decimalnih brojeva', unlockMonth: 3, unlockDay: 1 },
-    { id: 'g5_razlomci_mnozenje', grade: 5, title: 'Množenje i deljenje razlomaka i decimalnih brojeva', unlockMonth: 4, unlockDay: 10 },
-    { id: 'g5_osna_simetrija', grade: 5, title: 'Osna simetrija i jednačine sa razlomcima', unlockMonth: 5, unlockDay: 15 },
+    // ======================== 5. RAZRED (PLANOVI 25/26 — Klett) ========================
+    { id: 'g5_skupovi', grade: 5, title: 'Skupovi i skupovne operacije (unija, presek, razlika)', unlockMonth: 9, unlockDay: 1 },
+    { id: 'g5_deljenje_deljivost', grade: 5, title: 'Deljenje sa ostatkom i pravila deljivosti (2, 3, 4, 5, 9, 25)', unlockMonth: 9, unlockDay: 22 },
+    { id: 'g5_geometrija_uvod', grade: 5, title: 'Osnovni pojmovi geometrije (prava, duž, krug, translacija)', unlockMonth: 10, unlockDay: 10 },
+    { id: 'g5_prosti_nzd_nzs', grade: 5, title: 'Prosti i složeni brojevi, NZD i NZS', unlockMonth: 11, unlockDay: 10 },
+    { id: 'g5_razlomci_uvod', grade: 5, title: 'Pojam razlomka, skraćivanje, poređenje i decimalni zapis', unlockMonth: 12, unlockDay: 5 },
+    { id: 'g5_uglovi', grade: 5, title: 'Ugao (vrste, merenje, uglovi na transverzali i paralelogramu)', unlockMonth: 1, unlockDay: 22 },
+    { id: 'g5_razlomci_sabiranje', grade: 5, title: 'Sabiranje i oduzimanje razlomaka i decimalnih brojeva, jednačine', unlockMonth: 3, unlockDay: 1 },
+    { id: 'g5_osna_simetrija', grade: 5, title: 'Osna simetrija (simetrala duži i simetrala ugla)', unlockMonth: 4, unlockDay: 1 },
+    { id: 'g5_razlomci_mnozenje', grade: 5, title: 'Množenje i deljenje razlomaka i decimalnih brojeva', unlockMonth: 4, unlockDay: 20 },
+    { id: 'g5_statistika_procenti_5', grade: 5, title: 'Aritmetička sredina, razmera i procenti', unlockMonth: 5, unlockDay: 28 },
 
-    // ======================== 6. RAZRED ========================
-    { id: 'g6_celi_uvod', grade: 6, title: 'Celi brojevi (suprotan broj, apsolutna vrednost, poređenje)', unlockMonth: 9, unlockDay: 1 },
-    { id: 'g6_celi_operacije', grade: 6, title: 'Operacije sa celim brojevima', unlockMonth: 10, unlockDay: 5 },
-    { id: 'g6_trougao', grade: 6, title: 'Trougao (uglovi, nejednakost trougla, podudarnost)', unlockMonth: 11, unlockDay: 10 },
-    { id: 'g6_racionalni', grade: 6, title: 'Racionalni brojevi (negativni razlomci i decimalni)', unlockMonth: 1, unlockDay: 25 },
-    { id: 'g6_jednacine_6', grade: 6, title: 'Linearne jednačine i nejednačine u skupu Q', unlockMonth: 3, unlockDay: 5 },
-    { id: 'g6_cetvorougao', grade: 6, title: 'Četvorougao (paralelogram, romb, trapez, deltoid)', unlockMonth: 4, unlockDay: 5 },
-    { id: 'g6_povrsina_6', grade: 6, title: 'Površina trougla i četvorougla', unlockMonth: 5, unlockDay: 10 },
+    // ======================== 6. RAZRED (PLANOVI 25/26 — Klett) ========================
+    { id: 'g6_celi_brojevi', grade: 6, title: 'Celi brojevi (suprotan broj, apsolutna vrednost i sve operacije)', unlockMonth: 9, unlockDay: 1 },
+    { id: 'g6_trougao', grade: 6, title: 'Trougao (zbir uglova, uglovi na transverzali, nejednakost trougla)', unlockMonth: 10, unlockDay: 8 },
+    { id: 'g6_racionalni', grade: 6, title: 'Racionalni brojevi (poređenje, decimalni zapis, +, −, ·)', unlockMonth: 11, unlockDay: 1 },
+    { id: 'g6_jednacine_6', grade: 6, title: 'Deljenje racionalnih brojeva, jednačine i nejednačine u Q', unlockMonth: 12, unlockDay: 1 },
+    { id: 'g6_podudarnost_koord', grade: 6, title: 'Podudarnost trouglova, konstrukcije i koordinatni sistem', unlockMonth: 1, unlockDay: 22 },
+    { id: 'g6_proporcionalnost_6', grade: 6, title: 'Direktna i obrnuta proporcionalnost, proporcije i grafici', unlockMonth: 3, unlockDay: 1 },
+    { id: 'g6_cetvorougao', grade: 6, title: 'Četvorougao (paralelogram, romb, kvadrat, trapez, deltoid)', unlockMonth: 4, unlockDay: 1 },
+    { id: 'g6_povrsina_6', grade: 6, title: 'Površina trougla i četvorougla', unlockMonth: 5, unlockDay: 8 },
 
-    // ======================== 7. RAZRED ========================
-    { id: 'g7_stepen_koren', grade: 7, title: 'Kvadrat, kvadratni koren i realni brojevi', unlockMonth: 9, unlockDay: 1 },
-    { id: 'g7_pitagora', grade: 7, title: 'Pitagorina teorema i primena', unlockMonth: 10, unlockDay: 15 },
-    { id: 'g7_polinomi_uvod', grade: 7, title: 'Stepeni i operacije sa polinomima', unlockMonth: 11, unlockDay: 20 },
-    { id: 'g7_formule_rastavljanje', grade: 7, title: 'Kvadrat binoma, razlika kvadrata i rastavljanje', unlockMonth: 1, unlockDay: 25 },
-    { id: 'g7_mnogougao', grade: 7, title: 'Mnogougao (uglovi, dijagonale, pravilni mnogougao)', unlockMonth: 3, unlockDay: 5 },
-    { id: 'g7_proporcija_procenti', grade: 7, title: 'Proporcionalnost i procentni račun', unlockMonth: 4, unlockDay: 5 },
-    { id: 'g7_krug', grade: 7, title: 'Krug (obim, površina, luk i isečak)', unlockMonth: 5, unlockDay: 10 },
+    // ======================== 7. RAZRED (PLANOVI 25/26 — Klett) ========================
+    { id: 'g7_stepen_koren', grade: 7, title: 'Realni brojevi, kvadrat i kvadratni koren', unlockMonth: 9, unlockDay: 1 },
+    { id: 'g7_proporcije_7', grade: 7, title: 'Proporcije, produžena proporcija i funkcija y = kx', unlockMonth: 10, unlockDay: 5 },
+    { id: 'g7_pitagora', grade: 7, title: 'Pitagorina teorema i njene primene', unlockMonth: 10, unlockDay: 15 },
+    { id: 'g7_stepeni', grade: 7, title: 'Stepeni, operacije sa stepenima i standardni zapis', unlockMonth: 11, unlockDay: 20 },
+    { id: 'g7_mnogougao', grade: 7, title: 'Mnogougao (dijagonale, zbir uglova, značajne tačke trougla)', unlockMonth: 1, unlockDay: 22 },
+    { id: 'g7_polinomi_uvod', grade: 7, title: 'Polinomi (monomi, binomi, sabiranje i množenje polinoma)', unlockMonth: 3, unlockDay: 1 },
+    { id: 'g7_formule_rastavljanje', grade: 7, title: 'Razlika kvadrata, kvadrat binoma i rastavljanje na činioce', unlockMonth: 4, unlockDay: 5 },
+    { id: 'g7_krug', grade: 7, title: 'Krug (uglovi u krugu, obim, površina, kružni luk)', unlockMonth: 5, unlockDay: 1 },
+    { id: 'g7_obrada_podataka_7', grade: 7, title: 'Obrada podataka (srednja vrednost, medijana i mod)', unlockMonth: 6, unlockDay: 1 },
 
-    // ======================== 8. RAZRED ========================
+    // ======================== 8. RAZRED (PLANOVI 25/26 — Kreativni centar) ========================
     { id: 'g8_slicnost', grade: 8, title: 'Sličnost trouglova i Talesova teorema', unlockMonth: 9, unlockDay: 1 },
-    { id: 'g8_linearna_funkcija', grade: 8, title: 'Linearna funkcija i grafik (y = kx + n)', unlockMonth: 10, unlockDay: 15 },
-    { id: 'g8_sistemi', grade: 8, title: 'Sistemi linearnih jednačina sa dve nepoznate', unlockMonth: 11, unlockDay: 20 },
-    { id: 'g8_prizma', grade: 8, title: 'Prizma (površina i zapremina)', unlockMonth: 1, unlockDay: 25 },
-    { id: 'g8_piramida', grade: 8, title: 'Piramida (površina i zapremina)', unlockMonth: 3, unlockDay: 5 },
-    { id: 'g8_obla_tela', grade: 8, title: 'Valjak, kupa i lopta (površina i zapremina)', unlockMonth: 4, unlockDay: 10 },
-    { id: 'g8_statistika_verovatnoca', grade: 8, title: 'Statistika, verovatnoća i završni ispit', unlockMonth: 5, unlockDay: 10 }
+    { id: 'g8_tacka_prava_ravan', grade: 8, title: 'Tačka, prava i ravan u prostoru (ortogonalnost, poliedar)', unlockMonth: 10, unlockDay: 8 },
+    { id: 'g8_jednacine_nejednacine_8', grade: 8, title: 'Linearne jednačine i nejednačine sa jednom nepoznatom', unlockMonth: 11, unlockDay: 1 },
+    { id: 'g8_prizma', grade: 8, title: 'Prizma (mreža, površina i zapremina)', unlockMonth: 12, unlockDay: 5 },
+    { id: 'g8_piramida', grade: 8, title: 'Piramida (mreža, površina i zapremina)', unlockMonth: 1, unlockDay: 22 },
+    { id: 'g8_linearna_funkcija', grade: 8, title: 'Linearna funkcija i grafik (y = kx + n)', unlockMonth: 2, unlockDay: 10 },
+    { id: 'g8_sistemi', grade: 8, title: 'Sistemi linearnih jednačina sa dve nepoznate', unlockMonth: 3, unlockDay: 10 },
+    { id: 'g8_valjak_kupa', grade: 8, title: 'Valjak i kupa (površina i zapremina)', unlockMonth: 4, unlockDay: 5 },
+    { id: 'g8_lopta_zavrsni', grade: 8, title: 'Lopta (površina i zapremina) i priprema za završni ispit', unlockMonth: 5, unlockDay: 5 }
   ].map((topic) => ({
     ...topic,
     unlockSchoolDay: unlockToSchoolDay(topic.unlockMonth, topic.unlockDay),
@@ -198,7 +204,6 @@
 
   /**
    * Proverava da li je određena oblast otključana za učenika datog razreda na zadati datum.
-   * Pravilo:
    * - Svaka oblast iz RANIJIH razreda (topic.grade < selectedGrade) je UVEK otključana.
    * - Oblast iz TEKUĆEG razreda (topic.grade === selectedGrade) je otključana samo ako je
    *   trenutni školski dan >= topic.unlockSchoolDay.
@@ -212,9 +217,6 @@
     return currentSchoolDay >= topic.unlockSchoolDay;
   }
 
-  /**
-   * Vraća detaljan pregled gradiva za izabrani razred na zadati datum.
-   */
   function getCurriculumStatus(selectedGrade, dateObj) {
     const grade = Math.max(1, Math.min(8, Number(selectedGrade) || 5));
     const date = dateObj instanceof Date && !Number.isNaN(dateObj.getTime()) ? dateObj : new Date();
@@ -247,13 +249,6 @@
     };
   }
 
-  /**
-   * Bira težinski raspoređenu oblast iz otključanog skupa tako da učenik dobija:
-   * - pretežno gradivo svog razreda koje je do sada učio (~62%)
-   * - obnavljanje iz prethodnog razreda (~26%)
-   * - povremeno podsećanje na još ranije razrede (~12%)
-   * Za 1. razred 100% iz otključanih oblasti 1. razreda.
-   */
   function pickWeightedTopic(status, recentTopicIds) {
     const recent = new Set(recentTopicIds || []);
     const { grade, currentUnlocked, earlierTopics } = status;

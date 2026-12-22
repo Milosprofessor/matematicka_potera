@@ -24,7 +24,18 @@ function assert(cond, msg) {
 
 console.log('1) Provera pokrivenosti svih nastavnih oblasti (1–8. razred)...');
 const gens = QuestionEngine.getGenerators();
-assert(Curriculum.CURRICULUM_TOPICS.length === 57, `Očekivano 57 oblasti, nađeno ${Curriculum.CURRICULUM_TOPICS.length}`);
+assert(Curriculum.CURRICULUM_TOPICS.length === 64, `Očekivano 64 oblasti, nađeno ${Curriculum.CURRICULUM_TOPICS.length}`);
+
+// Tačne provere prema PLANOVI 25/26 na dan 22. decembar
+const dec22 = new Date(2026, 11, 22);
+const s5 = Curriculum.getCurriculumStatus(5, dec22);
+assert(s5.unlockedIds.has('g5_razlomci_uvod') && !s5.unlockedIds.has('g5_uglovi'), '5. razred 22. dec: razlomci uvod moraju biti otključani, a ugao zaključan');
+const s6 = Curriculum.getCurriculumStatus(6, dec22);
+assert(s6.unlockedIds.has('g6_jednacine_6') && !s6.unlockedIds.has('g6_proporcionalnost_6'), '6. razred 22. dec: jednačine u Q moraju biti otključane, a proporcionalnost zaključana');
+const s7 = Curriculum.getCurriculumStatus(7, dec22);
+assert(s7.unlockedIds.has('g7_stepeni') && !s7.unlockedIds.has('g7_polinomi_uvod'), '7. razred 22. dec: stepeni moraju biti otključani, a polinomi zaključani');
+const s8 = Curriculum.getCurriculumStatus(8, dec22);
+assert(s8.unlockedIds.has('g8_prizma') && !s8.unlockedIds.has('g8_linearna_funkcija'), '8. razred 22. dec: prizma mora biti otključana, a linearna funkcija zaključana');
 
 for (const topic of Curriculum.CURRICULUM_TOPICS) {
   assert(Array.isArray(gens[topic.id]) && gens[topic.id].length > 0, `Nedostaje generator za oblast ${topic.id}`);
