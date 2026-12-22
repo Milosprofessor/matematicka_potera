@@ -8,6 +8,27 @@
   const randInt = (min, max) => Math.floor(Math.random() * (max - min + 1)) + min;
   const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
 
+  function srPlural(n, one, few, many) {
+    const abs = Math.abs(n);
+    const mod100 = abs % 100;
+    const mod10 = abs % 10;
+    if (mod100 >= 11 && mod100 <= 14) return many;
+    if (mod10 === 1) return one;
+    if (mod10 >= 2 && mod10 <= 4) return few;
+    return many;
+  }
+
+  function fmtBig(n) {
+    return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+  }
+
+  function gcd(a, b) {
+    let x = Math.abs(a);
+    let y = Math.abs(b);
+    while (y !== 0) { const t = y; y = x % y; x = t; }
+    return x || 1;
+  }
+
   function numChoices(correct, deltas, minVal = 0, suffix = '') {
     const set = new Set([String(correct) + suffix]);
     const pool = [...deltas].sort(() => Math.random() - 0.5);
@@ -100,7 +121,7 @@
         const ans = total - part;
         const c = numChoices(ans, [-2, -1, 1, 2], 1);
         return {
-          question: `U korpi je ${total} jabuka. Ana je pojela ${part}. Koliko jabuka je ostalo?`,
+          question: `U korpi je ${total} ${srPlural(total, 'jabuka', 'jabuke', 'jabuka')}. Ana je pojela ${part}. Koliko jabuka je ostalo?`,
           answer: c.answer,
           distractors: c.distractors,
           explanation: `Od ${total} oduzimamo ${part}: ${total} − ${part} = ${ans}.`
@@ -170,7 +191,7 @@
         const ans = d * 10 + j;
         const c = numChoices(ans, [-10, 10, -1, 1, j * 10 + d - ans], 10);
         return {
-          question: `Koji broj ima ${d} desetica i ${j} jedinica?`,
+          question: `Koji broj ima ${d} ${srPlural(d, 'deseticu', 'desetice', 'desetica')} i ${j} ${srPlural(j, 'jedinicu', 'jedinice', 'jedinica')}?`,
           answer: c.answer,
           distractors: c.distractors,
           explanation: `${d} · 10 + ${j} = ${ans}.`
@@ -332,7 +353,7 @@
         const ans = boxes * perBox;
         const c = numChoices(ans, [-perBox, perBox, -1, 2], 2);
         return {
-          question: `U jednoj kutiji ima ${perBox} bojice. Koliko bojica ima u ${boxes} takvih kutija?`,
+          question: `U jednoj kutiji ima ${perBox} ${srPlural(perBox, 'bojica', 'bojice', 'bojica')}. Koliko bojica ima u ${boxes} ${srPlural(boxes, 'takvoj kutiji', 'takve kutije', 'takvih kutija')}?`,
           answer: c.answer,
           distractors: c.distractors,
           explanation: `Množimo broj kutija brojem bojica: ${boxes} · ${perBox} = ${ans}.`
@@ -355,30 +376,18 @@
       },
       () => {
         const a = pick([6, 7, 8, 9]);
-        const b = randInt(4, 9);
-        const extra = randInt(3, 12);
+        const b = randInt(3, 8);
+        const extra = randInt(2, 10);
         const ans = a * b + extra;
-        const c = numChoices(ans, [-a, a, -extra, 2], 10);
+        const c = numChoices(ans, [-a, a, -2, 3], 10);
         return {
-          question: `Za koliko je proizvod brojeva ${a} i ${b} manji od ${ans + 0}? Ne, izračunaj: ${a} · ${b} + ${extra}.`,
+          question: `Izračunaj vrednost izraza: ${a} · ${b} + ${extra}.`,
           answer: c.answer,
           distractors: c.distractors,
-          explanation: `Prvo množimo ${a} · ${b} = ${a * b}, a zatim dodajemo ${extra}: ${a * b} + ${extra} = ${ans}.`
+          explanation: `Prvo množimo ${a} · ${b} = ${a * b}, pa sabiramo ${a * b} + ${extra} = ${ans}.`
         };
       }
-    ].map((fn, idx) => idx === 1 ? () => {
-      const a = pick([6, 7, 8, 9]);
-      const b = randInt(3, 8);
-      const extra = randInt(2, 10);
-      const ans = a * b + extra;
-      const c = numChoices(ans, [-a, a, -2, 3], 10);
-      return {
-        question: `Izračunaj vrednost izraza: ${a} · ${b} + ${extra}.`,
-        answer: c.answer,
-        distractors: c.distractors,
-        explanation: `Prvo množimo ${a} · ${b} = ${a * b}, pa sabiramo ${a * b} + ${extra} = ${ans}.`
-      };
-    } : fn),
+    ],
 
     g2_deljenje: [
       () => {
@@ -469,7 +478,7 @@
         const ans = s * 100 + d * 10 + j;
         const c = numChoices(ans, [-100, 100, -10, 10], 100);
         return {
-          question: `Koji broj ima ${s} stotina, ${d} desetica i ${j} jedinica?`,
+          question: `Koji broj ima ${s} ${srPlural(s, 'stotinu', 'stotine', 'stotina')}, ${d} ${srPlural(d, 'deseticu', 'desetice', 'desetica')} i ${j} ${srPlural(j, 'jedinicu', 'jedinice', 'jedinica')}?`,
           answer: c.answer,
           distractors: c.distractors,
           explanation: `${s} · 100 + ${d} · 10 + ${j} = ${ans}.`
@@ -544,11 +553,15 @@
         const b = randInt(3, 8);
         const ans = a * b;
         const c = numChoices(ans, [-b, b, -10, 10], 20);
+        const tens = Math.floor(a / 10) * 10;
+        const ones = a % 10;
         return {
           question: `Koliko je ${a} · ${b}?`,
           answer: c.answer,
           distractors: c.distractors,
-          explanation: `${Math.floor(a / 10) * 10} · ${b} + ${(a % 10)} · ${b} = ${Math.floor(a / 10) * 10 * b} + ${(a % 10) * b} = ${ans}.`
+          explanation: ones === 0
+            ? `${a} · ${b} = ${ans}.`
+            : `${tens} · ${b} + ${ones} · ${b} = ${tens * b} + ${ones * b} = ${ans}.`
         };
       },
       () => {
@@ -568,15 +581,16 @@
     g3_razlomci_uvod_3: [
       () => {
         const den = pick([2, 3, 4, 5, 10]);
-        const names = { 2: 'polovina', 3: 'trećina', 4: 'četvrtina', 5: 'petina', 10: 'desetina' };
+        const namesNom = { 2: 'polovina', 3: 'trećina', 4: 'četvrtina', 5: 'petina', 10: 'desetina' };
+        const namesAcc = { 2: 'polovinu', 3: 'trećinu', 4: 'četvrtinu', 5: 'petinu', 10: 'desetinu' };
         const q = randInt(4, 18);
         const total = den * q;
         const c = numChoices(q, [-2, -1, 1, 2, 4], 1);
         return {
-          question: `Koliko iznosi jedna ${names[den]} (1/${den}) broja ${total}?`,
+          question: `Koliko iznosi jedna ${namesNom[den]} (1/${den}) broja ${total}?`,
           answer: c.answer,
           distractors: c.distractors,
-          explanation: `Jednu ${names[den]} dobijamo deljenjem sa ${den}: ${total} : ${den} = ${q}.`
+          explanation: `Jednu ${namesAcc[den]} dobijamo deljenjem sa ${den}: ${total} : ${den} = ${q}.`
         };
       },
       () => {
@@ -658,21 +672,21 @@
         const ans = h * 1000 + s * 100 + j;
         const c = numChoices(ans, [10, -10, 100, -100, 1000], 1000);
         return {
-          question: `Koji broj čine ${h} hiljada, ${s} stotina i ${j} jedinica?`,
-          answer: c.answer,
-          distractors: c.distractors,
-          explanation: `${h} · 1000 + ${s} · 100 + ${j} = ${ans}.`
+          question: `Koji broj ima ${h} ${srPlural(h, 'hiljadu', 'hiljade', 'hiljada')}, ${s} ${srPlural(s, 'stotinu', 'stotine', 'stotina')} i ${j} ${srPlural(j, 'jedinicu', 'jedinice', 'jedinica')}?`,
+          answer: fmtBig(ans),
+          distractors: c.distractors.map((v) => fmtBig(Number(v))),
+          explanation: `${h} · 1.000 + ${s} · 100 + ${j} = ${fmtBig(ans)}.`
         };
       },
       () => {
         const k = randInt(3, 9) * 10000;
         const ans = k - 1;
-        const c = numChoices(ans, [1, -10, -100, -9], 1000);
+        const c = numChoices(ans, [2, -9, -99, -999], 1000);
         return {
-          question: `Koji je neposredni prethodnik broja ${k.toLocaleString('sr-RS')}?`,
-          answer: String(ans),
-          distractors: [String(ans + 2), String(ans - 9), String(ans - 99)],
-          explanation: `${k} − 1 = ${ans}.`
+          question: `Koji je neposredni prethodnik broja ${fmtBig(k)}?`,
+          answer: fmtBig(ans),
+          distractors: c.distractors.map((v) => fmtBig(Number(v))),
+          explanation: `${fmtBig(k)} − 1 = ${fmtBig(ans)}.`
         };
       }
     ],
@@ -840,12 +854,32 @@
         const n2 = randInt(1, den - n1 - 1);
         const ansNum = n1 + n2;
         const ans = `${ansNum}/${den}`;
-        const dSet = new Set([`${ansNum + 1}/${den}`, `${Math.max(1, ansNum - 1)}/${den}`, `${ansNum}/${den * 2}`, `${n1 + n2 + 2}/${den}`]);
-        dSet.delete(ans);
+        const canon = (n, d) => {
+          const g = gcd(n, d);
+          return `${n / g}/${d / g}`;
+        };
+        const usedVals = new Set([canon(ansNum, den)]);
+        const distractors = [];
+        const candidates = [
+          [ansNum + 1, den],
+          [ansNum - 1, den],
+          [ansNum, den * 2],
+          [ansNum + 2, den],
+          [ansNum + 3, den]
+        ];
+        for (const [cn, cd] of candidates) {
+          if (cn < 1) continue;
+          const key = canon(cn, cd);
+          if (!usedVals.has(key)) {
+            usedVals.add(key);
+            distractors.push(`${cn}/${cd}`);
+          }
+          if (distractors.length >= 3) break;
+        }
         return {
           question: `Izračunaj zbir razlomaka: ${n1}/${den} + ${n2}/${den}.`,
           answer: ans,
-          distractors: [...dSet].slice(0, 3),
+          distractors,
           explanation: `Kod istih imenilaca sabiramo samo brojioce: (${n1} + ${n2})/${den} = ${ansNum}/${den}.`
         };
       },
@@ -855,12 +889,32 @@
         const rem = randInt(1, den - 1);
         const imp = whole * den + rem;
         const ans = `${imp}/${den}`;
-        const dSet = new Set([`${imp + 1}/${den}`, `${imp - 1}/${den}`, `${whole + rem}/${den}`, `${whole * den}/${den}`]);
-        dSet.delete(ans);
+        const canon = (n, d) => {
+          const g = gcd(n, d);
+          return `${n / g}/${d / g}`;
+        };
+        const usedVals = new Set([canon(imp, den)]);
+        const distractors = [];
+        const candidates = [
+          [imp + 1, den],
+          [imp - 1, den],
+          [whole + rem, den],
+          [whole * den, den],
+          [imp + 2, den]
+        ];
+        for (const [cn, cd] of candidates) {
+          if (cn < 1) continue;
+          const key = canon(cn, cd);
+          if (!usedVals.has(key)) {
+            usedVals.add(key);
+            distractors.push(`${cn}/${cd}`);
+          }
+          if (distractors.length >= 3) break;
+        }
         return {
           question: `Pretvori mešoviti broj ${whole} ${rem}/${den} u nepravi razlomak.`,
           answer: ans,
-          distractors: [...dSet].slice(0, 3),
+          distractors,
           explanation: `Brojilac je ${whole} · ${den} + ${rem} = ${imp}, pa je razlomak ${imp}/${den}.`
         };
       }

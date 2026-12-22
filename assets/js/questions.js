@@ -13,10 +13,17 @@
     throw new Error('Curriculum module not loaded');
   }
 
+  let cachedGenerators = null;
+
   function getGenerators() {
+    if (cachedGenerators) return cachedGenerators;
     const lower = root.LOWER_GENERATORS || (typeof require === 'function' ? require('./questions-lower.js') : {});
     const upper = root.UPPER_GENERATORS || (typeof require === 'function' ? require('./questions-upper.js') : {});
-    return { ...lower, ...upper };
+    const merged = { ...lower, ...upper };
+    if (Object.keys(merged).length > 0) {
+      cachedGenerators = merged;
+    }
+    return merged;
   }
 
   function shuffle(arr) {
@@ -80,15 +87,20 @@
 
     function next(numOptions = 3) {
       let best = null;
+      let clearedOnce = false;
       for (let attempt = 0; attempt < 24; attempt++) {
         const topic = Curriculum.pickWeightedTopic(status, recentTopicIds);
         // Bezbednosna provera: nikada ne dozvoliti zaključanu oblast!
         if (!status.unlockedIds.has(topic.id)) continue;
 
         const q = buildQuestionFromTopic(topic, numOptions);
+        const isValid = q.options.length === numOptions && q.correct >= 0;
+        if (!isValid) continue;
+
         const sig = `${q.topicId}::${q.question}`;
-        best = q;
-        if (!usedSignatures.has(sig) && q.options.length === numOptions && q.correct >= 0) {
+        if (!best) best = q;
+
+        if (!usedSignatures.has(sig)) {
           usedSignatures.add(sig);
           recentTopicIds.push(topic.id);
           if (recentTopicIds.length > Math.min(4, Math.max(1, status.allUnlocked.length - 1))) {
@@ -96,6 +108,17 @@
           }
           return q;
         }
+
+        // Ako se u malim oblastima iscrpe unikatna pitanja, očisti istoriju potpisa
+        // kako bi se izbeglo 24 praznih iteracija pri narednim izvlačenjima.
+        if (!clearedOnce && attempt >= 11 && usedSignatures.size > 0) {
+          usedSignatures.clear();
+          clearedOnce = true;
+        }
+      }
+      if (best) {
+        usedSignatures.clear();
+        usedSignatures.add(`${best.topicId}::${best.question}`);
       }
       return best;
     }

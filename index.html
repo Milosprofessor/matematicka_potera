@@ -67,6 +67,11 @@
             <span class="label-sm">Plan gradiva</span>
           </button>
 
+          <button id="btn-rules-top" type="button" class="pill-btn" aria-label="Kako se igra — pravila" title="Kako se igra?">
+            <span data-icon="help-circle" data-icon-class="ui-icon ui-icon-sm"></span>
+            <span class="label-sm">Pravila</span>
+          </button>
+
           <button id="btn-theme" type="button" class="pill-btn icon-btn" aria-label="Promeni temu" title="Svetla / tamna tema">
             <span data-icon="sun" data-icon-class="ui-icon"></span>
           </button>
@@ -98,14 +103,14 @@
                 <h2>Izaberi protivnika (mod igre)</h2>
               </div>
               <div class="mode-grid" role="radiogroup" aria-label="Mod igre">
-                <button type="button" id="mode-ai" class="mode-card active" data-mode="ai" aria-pressed="true">
+                <button type="button" id="mode-ai" class="mode-card active" data-mode="ai" role="radio" aria-checked="true">
                   <span class="mode-icon mode-icon-cyan" data-icon="cpu" data-icon-class="ui-icon"></span>
                   <span class="mode-body">
                     <strong>Protiv računara (AI Tragač)</strong>
                     <small>Igraj sam protiv virtuelnog Tragača na 3 nivoa težine.</small>
                   </span>
                 </button>
-                <button type="button" id="mode-human" class="mode-card" data-mode="human" aria-pressed="false">
+                <button type="button" id="mode-human" class="mode-card" data-mode="human" role="radio" aria-checked="false">
                   <span class="mode-icon mode-icon-red" data-icon="users" data-icon-class="ui-icon"></span>
                   <span class="mode-body">
                     <strong>Protiv čoveka (2 igrača)</strong>
@@ -116,17 +121,17 @@
 
               <!-- Opcije za AI Tragača -->
               <div id="ai-options" class="sub-panel">
-                <label class="field-label">Izaberi AI Tragača</label>
-                <div class="chaser-pills" id="ai-level-group">
-                  <button type="button" class="chaser-pill" data-level="easy">
+                <span id="label-ai-level" class="field-label">Izaberi AI Tragača</span>
+                <div class="chaser-pills" id="ai-level-group" role="radiogroup" aria-labelledby="label-ai-level">
+                  <button type="button" class="chaser-pill" data-level="easy" role="radio" aria-checked="false">
                     <strong>Luka „Brzi“</strong>
                     <span>Osnovni · ~72%</span>
                   </button>
-                  <button type="button" class="chaser-pill active" data-level="medium">
+                  <button type="button" class="chaser-pill active" data-level="medium" role="radio" aria-checked="true">
                     <strong>Milica „Analitičar“</strong>
                     <span>Srednji · ~84%</span>
                   </button>
-                  <button type="button" class="chaser-pill" data-level="hard">
+                  <button type="button" class="chaser-pill" data-level="hard" role="radio" aria-checked="false">
                     <strong>Prof. Arhimed</strong>
                     <span>Velemajstor · ~92%</span>
                   </button>
@@ -135,13 +140,13 @@
 
               <!-- Opcije za 2 igrača -->
               <div id="human-options" class="sub-panel hidden">
-                <label class="field-label">Način odgovaranja na Tabli za beg (1 uređaj)</label>
-                <div class="two-p-methods">
-                  <button type="button" id="input-pass" class="method-pill active" data-input="pass">
+                <span id="label-two-p-method" class="field-label">Način odgovaranja na Tabli za beg (1 uređaj)</span>
+                <div class="two-p-methods" role="radiogroup" aria-labelledby="label-two-p-method">
+                  <button type="button" id="input-pass" class="method-pill active" data-input="pass" role="radio" aria-checked="true">
                     <span data-icon="smartphone" data-icon-class="ui-icon ui-icon-sm"></span>
                     <span><strong>Predaja uređaja</strong><small>Tajno zaključavanje — idealno za telefon i tablet</small></span>
                   </button>
-                  <button type="button" id="input-keys" class="method-pill" data-input="keys">
+                  <button type="button" id="input-keys" class="method-pill" data-input="keys" role="radio" aria-checked="false">
                     <span data-icon="keyboard" data-icon-class="ui-icon ui-icon-sm"></span>
                     <span><strong>Tastatura istovremeno</strong><small>Računar: Takmičar [1-2-3], Tragač [8-9-0]</small></span>
                   </button>
@@ -196,11 +201,14 @@
                 <span>Započni Matematičku poteru</span>
                 <span data-icon="arrow-right" data-icon-class="ui-icon"></span>
               </button>
-              <div class="phase-strip" aria-label="Tri faze igre">
+              <button type="button" id="btn-phase-rules" class="phase-strip phase-strip-btn" aria-label="Tri faze igre — klikni za kratka pravila">
                 <span><strong>1.</strong> Brzopotezna (60s)</span>
                 <span><strong>2.</strong> Tabla za beg</span>
                 <span><strong>3.</strong> Finalna potera (2 min)</span>
-              </div>
+                <span class="phase-strip-help" aria-hidden="true">
+                  <span data-icon="help-circle" data-icon-class="ui-icon ui-icon-sm"></span>
+                </span>
+              </button>
             </div>
           </div>
 
@@ -264,6 +272,7 @@
             <div class="hud-box hud-timer" id="cb-timer-box">
               <span data-icon="clock" data-icon-class="ui-icon ui-icon-sm"></span>
               <span id="cb-timer" class="tabular">01:00</span>
+              <span id="cb-timer-paused" class="timer-paused-tag hidden">⏸ Pauzirano</span>
             </div>
             <div class="hud-box hud-bank">
               <span class="hud-label">Osvojeno</span>
@@ -272,6 +281,9 @@
             <div class="hud-box">
               <span class="hud-label">Tačno</span>
               <strong id="cb-correct-count" class="tabular">0</strong>
+            </div>
+            <div class="hud-box hud-streak hidden" id="cb-streak-badge" aria-live="polite">
+              <strong id="cb-streak-text" class="tabular">🔥 3 u nizu</strong>
             </div>
           </div>
         </div>
@@ -377,7 +389,7 @@
 
               <button type="button" id="btn-offer-mid" class="offer-card offer-mid" data-offer="mid">
                 <div class="offer-card-top">
-                  <span class="offer-tag offer-tag-mid">SREDNJA PONUDA (OSVOJENA SUMA)</span>
+                  <span id="offer-mid-tag" class="offer-tag offer-tag-mid">SREDNJA PONUDA (OSVOJENA SUMA)</span>
                   <span class="offer-risk">2 koraka ispred Tragača · 5 koraka do Baze</span>
                 </div>
                 <strong id="offer-mid-amount" class="offer-amount tabular">0 Mat. din.</strong>
@@ -409,7 +421,7 @@
               <span class="hud-label">U igri</span>
               <strong id="board-stake" class="tabular">0 Mat. din.</strong>
             </div>
-            <div class="hud-box">
+            <div class="hud-box" id="board-gap-box">
               <span class="hud-label">Razmak</span>
               <strong id="board-gap" class="tabular">2 koraka</strong>
             </div>
@@ -423,7 +435,8 @@
               <span class="legend-item"><i class="dot dot-red"></i> <span id="legend-chaser">Tragač</span></span>
               <span class="legend-item"><i class="dot dot-cyan"></i> <span id="legend-player">Takmičar</span></span>
             </div>
-            <div id="live-chase-board" class="chase-board" aria-live="polite"></div>
+            <div id="live-chase-board" class="chase-board"></div>
+            <div id="board-mobile-summary" class="board-mobile-summary"></div>
           </div>
 
           <!-- DESNO: PITANJE + STATUS OBA IGRAČA -->
@@ -437,6 +450,17 @@
               <div id="status-chaser-pill" class="duel-pill duel-chaser">
                 <span data-icon="shield" data-icon-class="ui-icon ui-icon-sm"></span>
                 <span id="status-chaser-text">Tragač razmišlja...</span>
+              </div>
+            </div>
+
+            <!-- Traka odbrojavanja kad prvi igrač zaključa -->
+            <div id="board-countdown-wrap" class="board-countdown-wrap hidden" aria-live="polite">
+              <div class="board-countdown-meta">
+                <span id="board-countdown-label">Vreme za odgovor:</span>
+                <strong id="board-countdown-sec" class="tabular">6s</strong>
+              </div>
+              <div class="board-countdown-track">
+                <div id="board-countdown-fill" class="board-countdown-fill"></div>
               </div>
             </div>
 
@@ -470,7 +494,7 @@
 
               <!-- Otkrivanje i objašnjenje -->
               <div id="board-reveal-box" class="reveal-box hidden">
-                <div id="board-reveal-summary" class="reveal-summary"></div>
+                <div id="board-reveal-summary" class="reveal-summary" aria-live="polite"></div>
                 <p id="board-reveal-explanation" class="reveal-explanation"></p>
                 <button id="btn-board-next" type="button" class="btn btn-primary">Sledeće pitanje →</button>
               </div>
@@ -490,10 +514,14 @@
             <div class="hud-box hud-timer" id="final-timer-box">
               <span data-icon="clock" data-icon-class="ui-icon ui-icon-sm"></span>
               <span id="final-timer" class="tabular">02:00</span>
+              <span id="final-timer-paused" class="timer-paused-tag hidden">⏸ Pauzirano</span>
             </div>
             <div class="hud-box hud-bank">
               <span class="hud-label">Nagrada</span>
               <strong id="final-prize" class="tabular">0 Mat. din.</strong>
+            </div>
+            <div class="hud-box hud-streak hidden" id="final-streak-badge" aria-live="polite">
+              <strong id="final-streak-text" class="tabular">🔥 3 u nizu</strong>
             </div>
           </div>
         </div>
@@ -549,6 +577,12 @@
             <span id="final-ai-status">Tragač rešava zadatak...</span>
           </div>
 
+          <div id="pushback-resume-wrap" class="pushback-resume-wrap hidden">
+            <button id="btn-pushback-resume" type="button" class="btn btn-primary btn-lg">
+              Predaj uređaj Tragaču — Nastavi sat ▶
+            </button>
+          </div>
+
           <div id="final-rapid-footer" class="rapid-footer">
             <button id="btn-final-skip" type="button" class="btn btn-ghost">Dalje (preskoči) →</button>
             <span class="kbd-hint">Tastatura: 1–4 za odgovor · Razmak za Dalje</span>
@@ -584,6 +618,10 @@
             <div class="r-stat">
               <strong id="res-pushbacks" class="tabular">0</strong>
               <span>Vraćanja Tragača</span>
+            </div>
+            <div class="r-stat r-stat-streak">
+              <strong id="res-best-streak" class="tabular">0</strong>
+              <span>Najbolji niz</span>
             </div>
           </div>
 
@@ -623,6 +661,9 @@
         <div class="date-sim-right">
           <button id="btn-reset-today" type="button" class="btn btn-secondary btn-sm">Vrati na današnji datum</button>
         </div>
+        <p id="date-sim-locked-note" class="muted-note date-sim-locked-note hidden">
+          Promena datuma je zaključana dok traje partija kako se skup pitanja ne bi menjao u sred igre.
+        </p>
       </div>
 
       <div id="modal-curr-grade-tabs" class="modal-grade-tabs"></div>
@@ -634,11 +675,15 @@
   <div id="modal-scratchpad" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-scratch-title">
     <div class="modal-card modal-wide">
       <div class="modal-head">
-        <h3 id="modal-scratch-title">Pomoćni papir za računanje</h3>
+        <div>
+          <h3 id="modal-scratch-title">Pomoćni papir za računanje</h3>
+          <p id="scratch-pause-note" class="muted-note hidden">Sat je pauziran dok koristiš pomoćni papir u AI modu.</p>
+        </div>
         <button id="btn-scratchpad-close" type="button" class="pill-btn icon-btn" aria-label="Zatvori pomoćni papir">
           <span data-icon="x" data-icon-class="ui-icon"></span>
         </button>
       </div>
+      <div id="scratch-question-preview" class="scratch-q-preview hidden" aria-label="Aktivni zadatak"></div>
       <div class="scratch-toolbar">
         <button type="button" class="scratch-color active" data-color="#22d3ee" style="background:#22d3ee" aria-label="Plava"></button>
         <button type="button" class="scratch-color" data-color="#f59e0b" style="background:#f59e0b" aria-label="Žuta"></button>
@@ -650,6 +695,53 @@
       <div class="scratch-split">
         <canvas id="scratch-canvas" class="scratch-canvas"></canvas>
         <textarea id="scratch-notes" class="scratch-notes" placeholder="Brze beleške ili račun..."></textarea>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL: KAKO SE IGRA? ==================== -->
+  <div id="modal-rules" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-rules-title">
+    <div class="modal-card">
+      <div class="modal-head">
+        <div>
+          <h3 id="modal-rules-title">Kako se igra Matematička potera?</h3>
+          <p class="muted-note">Kviz ima 3 uzbudljive faze i automatski prilagođava zadatke tvom razredu i datumu u školskoj godini.</p>
+        </div>
+        <button id="btn-rules-close" type="button" class="pill-btn icon-btn" aria-label="Zatvori pravila">
+          <span data-icon="x" data-icon-class="ui-icon"></span>
+        </button>
+      </div>
+
+      <div class="rules-steps">
+        <div class="rule-step">
+          <span class="step-tag">1</span>
+          <div>
+            <strong>Brzopotezna runda (60 sekundi)</strong>
+            <p>Odgovaraj brzo na pitanja sa 4 ponuđene opcije. Svaki tačan odgovor donosi <strong>10.000 Mat. din.</strong> u početnu banku. Ako zapneš, klikni <em>Dalje</em> (ili taster <kbd>Razmak</kbd>).</p>
+          </div>
+        </div>
+        <div class="rule-step">
+          <span class="step-tag">2</span>
+          <div>
+            <strong>Tabla za beg (7 polja)</strong>
+            <p>Biraj <strong>Višu</strong> (veća nagrada, bliže Tragaču), <strong>Srednju</strong> ili <strong>Nižu</strong> ponudu (sigurniji beg). Na A/B/C pitanjima stigni do Sigurne Baze pre nego što te Tragač sustigne! Kada prvi igrač zaključa odgovor, drugi ima kratko odbrojavanje.</p>
+          </div>
+        </div>
+        <div class="rule-step">
+          <span class="step-tag">3</span>
+          <div>
+            <strong>Finalna potera (2 + 2 minuta)</strong>
+            <p>Prvo Takmičar za 2 minuta gradi prednost u koracima (kreće sa +1). Zatim Tragač ima 2 minuta da te stigne. Svaki put kada Tragač pogreši ili preskoči, <strong>sat staje</strong> i dobijaš šansu da ga vratiš 1 korak unazad!</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="rules-tip">
+        <span data-icon="users" data-icon-class="ui-icon ui-icon-sm"></span>
+        <div>
+          <strong>Savet za 2 igrača (Protiv čoveka):</strong>
+          Na telefonu izaberite <em>Predaju uređaja</em> — odgovor se tajno zaključava, a pomoćni papir se automatski briše pre predaje. Na računaru možete igrati istovremeno na jednoj tastaturi (<kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> protiv <kbd>8</kbd><kbd>9</kbd><kbd>0</kbd>).
+        </div>
       </div>
     </div>
   </div>

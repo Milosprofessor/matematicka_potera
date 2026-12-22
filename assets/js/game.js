@@ -56,12 +56,17 @@
     aiLevel: 'medium',   // 'easy' | 'medium' | 'hard'
     twoPInput: 'pass',   // 'pass' | 'keys'
     grade: 5,
+    modalGrade: 5,
     playerName: 'Takmičar',
     chaserName: 'Milica „Analitičar“',
     customDate: null,    // null = stvarni današnji datum
 
     session: null,       // QuestionEngine session
     screen: 'lobby',
+    matchToken: 0,
+    pendingTimeouts: new Set(),
+    confettiRafId: null,
+    scratchPausedTarget: null,
 
     // Faza 1
     cbTimeLeft: 60,
@@ -70,6 +75,10 @@
     cbBank: 0,
     cbCurrentQ: null,
     cbLocked: false,
+
+    // Serija tačnih odgovora (Streak)
+    currentStreak: 0,
+    bestStreak: 0,
 
     // Faza 2 (Ponude i Tabla)
     offers: { high: 60000, mid: 20000, low: 10000 },
@@ -81,8 +90,14 @@
     boardPlayerPick: null,
     boardChaserPick: null,
     boardRevealed: false,
+    boardAnimating: false,
     boardTurn: 'player', // za Pass-and-Play: 'player' | 'curtain_to_chaser' | 'chaser' | 'reveal'
     boardAiTimer: null,
+    boardCountdownId: null,
+    boardCountdownRemainingMs: 0,
+    boardCountdownTotalMs: 0,
+    boardCountdownLastSec: 0,
+    boardCountdownWaitingFor: null,
 
     // Faza 3 (Finalna potera)
     finalPhase: 'player', // 'player' | 'chaser' | 'pushback'
@@ -95,6 +110,7 @@
     finalLocked: false,
     finalAiTimer: null,
     pushbackEliminated: -1,
+    waitingPushbackResume: false,
 
     // Greške za pregled na kraju
     mistakes: []
@@ -117,14 +133,102 @@
     return state.customDate ? new Date(state.customDate) : new Date();
   }
 
+  function isMatchActive() {
+    return state.screen !== 'lobby' && state.screen !== 'result';
+  }
+
+  function prefersReducedMotion() {
+    return Boolean(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  }
+
+  function scheduleTimeout(fn, ms) {
+    const token = state.matchToken;
+    const id = setTimeout(() => {
+      state.pendingTimeouts.delete(id);
+      if (token !== state.matchToken) return;
+      fn();
+    }, ms);
+    state.pendingTimeouts.add(id);
+    return id;
+  }
+
+  function cancelTimeout(id) {
+    if (!id) return;
+    clearTimeout(id);
+    state.pendingTimeouts.delete(id);
+  }
+
+  function stopBoardCountdown(hide = true) {
+    if (state.boardCountdownId) {
+      clearInterval(state.boardCountdownId);
+      state.boardCountdownId = null;
+    }
+    if (hide) {
+      state.boardCountdownRemainingMs = 0;
+      state.boardCountdownTotalMs = 0;
+      state.boardCountdownLastSec = 0;
+      state.boardCountdownWaitingFor = null;
+      const wrap = $('board-countdown-wrap');
+      if (wrap) {
+        wrap.classList.add('hidden');
+        wrap.classList.remove('urgent');
+      }
+      const fill = $('board-countdown-fill');
+      if (fill) fill.style.width = '100%';
+    }
+  }
+
+  function stopConfetti() {
+    if (state.confettiRafId) {
+      cancelAnimationFrame(state.confettiRafId);
+      state.confettiRafId = null;
+    }
+    const canvas = $('confetti-canvas');
+    if (canvas) {
+      const ctx = canvas.getContext('2d');
+      if (ctx) ctx.clearRect(0, 0, canvas.width, canvas.height);
+      canvas.classList.add('hidden');
+    }
+  }
+
+  function closeAllModals() {
+    const currModal = $('modal-curriculum');
+    if (currModal) currModal.classList.add('hidden');
+    const rulesModal = $('modal-rules');
+    if (rulesModal) rulesModal.classList.add('hidden');
+    if (typeof Scratchpad !== 'undefined' && Scratchpad.close) {
+      Scratchpad.close();
+    } else {
+      const scratchModal = $('modal-scratchpad');
+      if (scratchModal) scratchModal.classList.add('hidden');
+    }
+  }
+
   function clearAllTimers() {
     if (state.cbTimerId) { clearInterval(state.cbTimerId); state.cbTimerId = null; }
     if (state.finalTimerId) { clearInterval(state.finalTimerId); state.finalTimerId = null; }
-    if (state.boardAiTimer) { clearTimeout(state.boardAiTimer); state.boardAiTimer = null; }
-    if (state.finalAiTimer) { clearTimeout(state.finalAiTimer); state.finalAiTimer = null; }
+    stopBoardCountdown(true);
+    if (state.boardAiTimer) { cancelTimeout(state.boardAiTimer); state.boardAiTimer = null; }
+    if (state.finalAiTimer) { cancelTimeout(state.finalAiTimer); state.finalAiTimer = null; }
+    state.pendingTimeouts.forEach((id) => clearTimeout(id));
+    state.pendingTimeouts.clear();
+    state.scratchPausedTarget = null;
+    state.boardAnimating = false;
+    state.waitingPushbackResume = false;
+
+    const cbPaused = $('cb-timer-paused');
+    if (cbPaused) cbPaused.classList.add('hidden');
+    const cbBox = $('cb-timer-box');
+    if (cbBox) cbBox.classList.remove('paused');
+
+    const finalPaused = $('final-timer-paused');
+    if (finalPaused) finalPaused.classList.add('hidden');
   }
 
   function showScreen(name) {
+    state.scratchPausedTarget = null;
+    closeAllModals();
+    stopConfetti();
     state.screen = name;
     ['lobby', 'cashbuilder', 'offers', 'board', 'final', 'result'].forEach((s) => {
       const el = $(`screen-${s}`);
@@ -134,7 +238,50 @@
     if (scratchBtn) {
       scratchBtn.classList.toggle('hidden', name === 'lobby' || name === 'result');
     }
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    if ((name === 'lobby' || name === 'offers' || name === 'result') && typeof Scratchpad !== 'undefined' && Scratchpad.setQuestion) {
+      Scratchpad.setQuestion('');
+    }
+    updateStreakHUD();
+    window.scrollTo({ top: 0, behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
+  }
+
+  function returnToLobby() {
+    state.matchToken += 1;
+    clearAllTimers();
+    if (typeof Scratchpad !== 'undefined') {
+      if (Scratchpad.clear) Scratchpad.clear();
+      if (Scratchpad.setQuestion) Scratchpad.setQuestion('');
+    }
+    showScreen('lobby');
+  }
+
+  function updateStreakHUD() {
+    const cbBadge = $('cb-streak-badge');
+    const cbText = $('cb-streak-text');
+    if (cbBadge && cbText) {
+      const showCb = state.screen === 'cashbuilder' && state.currentStreak >= 3;
+      cbBadge.classList.toggle('hidden', !showCb);
+      if (showCb) cbText.textContent = `🔥 ${state.currentStreak} u nizu`;
+    }
+    const fBadge = $('final-streak-badge');
+    const fText = $('final-streak-text');
+    if (fBadge && fText) {
+      const showFinal = state.screen === 'final' && state.finalPhase === 'player' && state.currentStreak >= 3;
+      fBadge.classList.toggle('hidden', !showFinal);
+      if (showFinal) fText.textContent = `🔥 ${state.currentStreak} u nizu`;
+    }
+  }
+
+  function recordStreak(isRight) {
+    if (isRight) {
+      state.currentStreak += 1;
+      if (state.currentStreak > state.bestStreak) {
+        state.bestStreak = state.currentStreak;
+      }
+    } else {
+      state.currentStreak = 0;
+    }
+    updateStreakHUD();
   }
 
   function getChaserDisplayName() {
@@ -222,6 +369,7 @@
   }
 
   function renderCurriculumModal(modalGrade) {
+    state.modalGrade = modalGrade;
     const date = activeDate();
     const status = Curriculum.getCurriculumStatus(modalGrade, date);
 
@@ -258,7 +406,12 @@
 
   /* ==================== POKRETANJE PARTIJE ==================== */
   function startNewMatch() {
+    state.matchToken += 1;
     clearAllTimers();
+    if (typeof Scratchpad !== 'undefined') {
+      if (Scratchpad.clear) Scratchpad.clear();
+      if (Scratchpad.setQuestion) Scratchpad.setQuestion('');
+    }
     Sound.click();
 
     state.playerName = getPlayerDisplayName();
@@ -269,13 +422,16 @@
     state.cbCorrect = 0;
     state.cbBank = 0;
     state.cbLocked = false;
+    state.currentStreak = 0;
+    state.bestStreak = 0;
     state.boardCorrect = 0;
     state.finalPushbacks = 0;
     state.mistakes = [];
 
     // Pripremi Ekran 2 (Brzopotezna runda)
     $('cb-timer').textContent = fmtTime(60);
-    $('cb-timer-box').classList.remove('urgent');
+    $('cb-timer-box').classList.remove('urgent', 'paused');
+    $('cb-timer-paused').classList.add('hidden');
     $('cb-bank').textContent = fmtMoney(0);
     $('cb-correct-count').textContent = '0';
     $('cb-intro-player').textContent = `${state.playerName}, spremi se za Brzopoteznu rundu!`;
@@ -287,14 +443,11 @@
   }
 
   /* ==================== FAZA 1: BRZOPOTEZNA RUNDA ==================== */
-  function beginCashBuilder() {
-    Sound.lock();
-    $('cb-intro-card').classList.add('hidden');
-    $('cb-play-card').classList.remove('hidden');
-
-    state.cbTimeLeft = 60;
-    loadNextCashBuilderQuestion();
-
+  function startCashBuilderInterval() {
+    if (state.cbTimerId) {
+      clearInterval(state.cbTimerId);
+      state.cbTimerId = null;
+    }
     state.cbTimerId = setInterval(() => {
       state.cbTimeLeft -= 1;
       $('cb-timer').textContent = fmtTime(state.cbTimeLeft);
@@ -310,6 +463,22 @@
     }, 1000);
   }
 
+  function beginCashBuilder() {
+    if (state.cbTimerId) {
+      clearInterval(state.cbTimerId);
+      state.cbTimerId = null;
+    }
+    Sound.lock();
+    $('cb-intro-card').classList.add('hidden');
+    $('cb-play-card').classList.remove('hidden');
+
+    state.cbTimeLeft = 60;
+    state.currentStreak = 0;
+    updateStreakHUD();
+    loadNextCashBuilderQuestion();
+    startCashBuilderInterval();
+  }
+
   function loadNextCashBuilderQuestion() {
     state.cbLocked = false;
     const q = state.session.next(4);
@@ -321,9 +490,12 @@
     $('cb-q-feedback').className = 'inline-feedback';
     Diagrams.renderDiagram($('cb-q-diagram'), q.diagram);
     MathFormat.renderMath($('cb-q-text'), q.question);
+    if (typeof Scratchpad !== 'undefined' && Scratchpad.setQuestion) {
+      Scratchpad.setQuestion(q.question);
+    }
 
     const wrap = $('cb-options');
-    wrap.innerHTML = '';
+    wrap.textContent = '';
     q.options.forEach((opt, idx) => {
       const btn = document.createElement('button');
       btn.type = 'button';
@@ -355,6 +527,8 @@
     const isSkip = index === -1;
     const isRight = !isSkip && index === q.correct;
 
+    recordStreak(isRight);
+
     if (isRight) {
       state.cbCorrect += 1;
       state.cbBank += CASH_PER_ANSWER;
@@ -381,7 +555,7 @@
       });
     }
 
-    setTimeout(() => {
+    scheduleTimeout(() => {
       if (state.screen === 'cashbuilder' && state.cbTimeLeft > 0) {
         loadNextCashBuilderQuestion();
       }
@@ -389,6 +563,7 @@
   }
 
   function finishCashBuilder() {
+    clearAllTimers();
     Sound.lock();
     // Izračunaj 3 autentične ponude
     const earned = state.cbBank;
@@ -398,6 +573,13 @@
 
     state.offers = { high, mid, low };
     $('offers-earned').textContent = fmtMoney(earned);
+
+    const midTag = $('offer-mid-tag');
+    if (midTag) {
+      midTag.textContent = earned === 0
+        ? 'SREDNJA PONUDA (OSNOVNI ULOG)'
+        : 'SREDNJA PONUDA (OSVOJENA SUMA)';
+    }
 
     if (state.mode === 'human') {
       // Čovek-tragač može sam da prilagodi Višu i Nižu ponudu
@@ -423,6 +605,13 @@
       ? chaserInfo.quotes[Math.floor(Math.random() * chaserInfo.quotes.length)]
       : `${state.playerName}, izaberi za koju sumu igraš protiv mene na Tabli za beg!`;
 
+    const midTag = $('offer-mid-tag');
+    if (midTag) {
+      midTag.textContent = state.cbBank === 0
+        ? 'SREDNJA PONUDA (OSNOVNI ULOG)'
+        : 'SREDNJA PONUDA (OSVOJENA SUMA)';
+    }
+
     $('offer-high-amount').textContent = fmtMoney(state.offers.high);
     $('offer-mid-amount').textContent = fmtMoney(state.offers.mid);
     $('offer-low-amount').textContent = fmtMoney(state.offers.low);
@@ -432,7 +621,7 @@
 
   function renderMiniOfferBoard() {
     const el = $('offers-mini-board');
-    el.innerHTML = '';
+    el.textContent = '';
     const rows = [
       { pos: 0, label: `TRAGAČ (${state.chaserName})`, cls: 'is-chaser-head' },
       { pos: 1, label: `Viša: ${fmtMoney(state.offers.high)}`, cls: 'is-offer-high' },
@@ -445,8 +634,18 @@
     ];
     rows.forEach((r) => {
       const div = document.createElement('div');
-      div.className = `board-rung ${r.cls}`;
-      div.innerHTML = `<span class="rung-num">${r.pos === 7 ? '★' : r.pos}</span><span class="rung-center">${r.label}</span>`;
+      div.className = `board-rung ${r.cls}`.trim();
+
+      const numSpan = document.createElement('span');
+      numSpan.className = 'rung-num';
+      numSpan.textContent = r.pos === 7 ? '★' : String(r.pos);
+
+      const centerSpan = document.createElement('span');
+      centerSpan.className = 'rung-center';
+      centerSpan.textContent = r.label;
+
+      div.appendChild(numSpan);
+      div.appendChild(centerSpan);
       el.appendChild(div);
     });
   }
@@ -477,55 +676,220 @@
     loadNextBoardQuestion();
   }
 
-  function renderLiveBoard() {
+  function renderLiveBoard(animOpts) {
+    const opts = animOpts || {};
     const el = $('live-chase-board');
-    el.innerHTML = '';
+    el.textContent = '';
 
+    const escaped = state.playerPos >= BOARD_BASE_POS;
+    const caught = !escaped && state.chaserPos >= state.playerPos;
     const gap = Math.max(0, state.playerPos - state.chaserPos);
-    $('board-gap').textContent = gap === 1 ? '1 korak!' : `${gap} koraka`;
+    const isDanger = !escaped && !caught && gap === 1;
+    const playerInitial = (state.playerName.trim().charAt(0) || 'I').toUpperCase();
+
+    const gapEl = $('board-gap');
+    const gapBox = $('board-gap-box');
+    if (gapEl) {
+      gapEl.classList.toggle('urgent', isDanger);
+      gapEl.textContent = escaped
+        ? 'U Bazi!'
+        : isDanger
+          ? 'OPASNOST · 1 korak!'
+          : `${gap} koraka`;
+    }
+    if (gapBox) {
+      gapBox.classList.toggle('urgent', isDanger);
+    }
+
+    const mobileSummary = $('board-mobile-summary');
+    if (mobileSummary) {
+      if (escaped) {
+        mobileSummary.textContent = `★ ${state.playerName} u Sigurnoj Bazi (${fmtMoney(state.stake)})!`;
+      } else if (caught) {
+        mobileSummary.textContent = `🚨 ${state.chaserName} te je sustigao na polju ${state.playerPos}!`;
+      } else {
+        mobileSummary.textContent = isDanger
+          ? `${state.chaserName}: polje ${state.chaserPos} · ${state.playerName}: polje ${state.playerPos} · OPASNOST (1 korak!)`
+          : `${state.chaserName}: polje ${state.chaserPos} · ${state.playerName}: polje ${state.playerPos} · razmak ${gap}`;
+      }
+    }
 
     for (let pos = 0; pos <= BOARD_BASE_POS; pos++) {
       const div = document.createElement('div');
       let cls = '';
       let label = `Polje ${pos}`;
+      let shortLabel = String(pos);
 
       if (pos === BOARD_BASE_POS) {
         cls = 'is-base';
-        label = state.playerPos >= BOARD_BASE_POS ? `★ ${state.playerName} U BAZI!` : 'SIGURNA BAZA (FINALE)';
+        label = escaped ? `★ ${state.playerName} U BAZI!` : 'SIGURNA BAZA (FINALE)';
+        shortLabel = '★';
       } else if (pos === state.chaserPos && pos === state.playerPos) {
         cls = 'is-chaser-head';
         label = `UHVAĆEN! (${state.chaserName})`;
+        shortLabel = 'T!';
       } else if (pos === state.chaserPos) {
         cls = 'is-chaser-head';
         label = `TRAGAČ · ${state.chaserName}`;
+        shortLabel = 'T';
       } else if (pos < state.chaserPos) {
         cls = 'is-chaser-trail';
         label = 'Osvojio Tragač';
+        shortLabel = String(pos);
       } else if (pos === state.playerPos) {
         cls = 'is-player-pos';
         label = `${state.playerName} · ${fmtMoney(state.stake)}`;
+        shortLabel = playerInitial;
       }
 
-      div.className = `board-rung ${cls}`;
-      div.innerHTML = `<span class="rung-num">${pos === BOARD_BASE_POS ? '★' : pos}</span><span class="rung-center">${label}</span>`;
+      if (opts.animatePlayer && ((pos === state.playerPos && !escaped) || (pos === BOARD_BASE_POS && escaped))) {
+        cls += ' step-pop';
+      }
+      if (opts.animateChaser && pos === state.chaserPos) {
+        cls += ' chaser-drop';
+      }
+
+      div.className = `board-rung ${cls}`.trim();
+
+      const numSpan = document.createElement('span');
+      numSpan.className = 'rung-num';
+      numSpan.textContent = pos === BOARD_BASE_POS ? '★' : String(pos);
+
+      const centerSpan = document.createElement('span');
+      centerSpan.className = 'rung-center rung-full';
+      centerSpan.textContent = label;
+
+      const shortSpan = document.createElement('span');
+      shortSpan.className = 'rung-short';
+      shortSpan.textContent = shortLabel;
+
+      div.appendChild(numSpan);
+      div.appendChild(centerSpan);
+      div.appendChild(shortSpan);
       el.appendChild(div);
     }
   }
 
+  function getBoardCountdownSeconds() {
+    return state.grade <= 4 ? 9 : 6;
+  }
+
+  function startBoardCountdown(waitingFor) {
+    if (state.boardRevealed || state.screen !== 'board') return;
+    if (state.mode === 'human' && state.twoPInput === 'pass') return;
+    if (state.boardCountdownId || state.boardCountdownWaitingFor) return;
+
+    const totalSec = getBoardCountdownSeconds();
+    state.boardCountdownTotalMs = totalSec * 1000;
+    state.boardCountdownRemainingMs = totalSec * 1000;
+    state.boardCountdownLastSec = totalSec;
+    state.boardCountdownWaitingFor = waitingFor;
+
+    const wrap = $('board-countdown-wrap');
+    const label = $('board-countdown-label');
+    const secEl = $('board-countdown-sec');
+    const fill = $('board-countdown-fill');
+
+    if (label) {
+      const targetName = waitingFor === 'player' ? state.playerName : state.chaserName;
+      label.textContent = `${targetName}, vreme za odgovor:`;
+    }
+    if (secEl) secEl.textContent = `${totalSec}s`;
+    if (fill) fill.style.width = '100%';
+    if (wrap) {
+      wrap.classList.remove('hidden', 'urgent');
+    }
+
+    resumeBoardCountdown();
+  }
+
+  function resumeBoardCountdown() {
+    if (state.boardCountdownId || !state.boardCountdownWaitingFor || state.boardRevealed) return;
+    const token = state.matchToken;
+    const wrap = $('board-countdown-wrap');
+    const secEl = $('board-countdown-sec');
+    const fill = $('board-countdown-fill');
+
+    state.boardCountdownId = setInterval(() => {
+      if (token !== state.matchToken || state.screen !== 'board' || state.boardRevealed) {
+        stopBoardCountdown(true);
+        return;
+      }
+      state.boardCountdownRemainingMs = Math.max(0, state.boardCountdownRemainingMs - 100);
+      const pct = state.boardCountdownTotalMs > 0
+        ? (state.boardCountdownRemainingMs / state.boardCountdownTotalMs) * 100
+        : 0;
+      if (fill) fill.style.width = `${pct}%`;
+
+      const sec = Math.ceil(state.boardCountdownRemainingMs / 1000);
+      if (sec !== state.boardCountdownLastSec && sec > 0) {
+        state.boardCountdownLastSec = sec;
+        if (secEl) secEl.textContent = `${sec}s`;
+        if (sec <= 3) {
+          if (wrap) wrap.classList.add('urgent');
+          Sound.tick();
+        }
+      }
+
+      if (state.boardCountdownRemainingMs <= 0) {
+        stopBoardCountdown(true);
+        if (state.boardPlayerPick === null) state.boardPlayerPick = -1;
+        if (state.boardChaserPick === null) state.boardChaserPick = -1;
+        updateDuelPills();
+        revealBoardRound();
+      }
+    }, 100);
+  }
+
+  function scheduleBoardAiAnswer() {
+    if (state.mode !== 'ai' || state.screen !== 'board' || state.boardRevealed || state.boardChaserPick !== null) return;
+    if (state.boardAiTimer) {
+      cancelTimeout(state.boardAiTimer);
+      state.boardAiTimer = null;
+    }
+    const q = state.boardQ;
+    if (!q) return;
+    const cfg = AI_CHASERS[state.aiLevel];
+    const delay = cfg.boardDelay[0] + Math.random() * (cfg.boardDelay[1] - cfg.boardDelay[0]);
+    state.boardAiTimer = scheduleTimeout(() => {
+      state.boardAiTimer = null;
+      if (state.screen !== 'board' || state.boardRevealed) return;
+      const aiRight = Math.random() < cfg.accuracy;
+      if (aiRight) {
+        state.boardChaserPick = q.correct;
+      } else {
+        const wrongs = [0, 1, 2].filter((i) => i !== q.correct);
+        state.boardChaserPick = wrongs[Math.floor(Math.random() * wrongs.length)];
+      }
+      Sound.lock();
+      updateDuelPills();
+      if (state.boardPlayerPick !== null) {
+        revealBoardRound();
+      } else {
+        startBoardCountdown('player');
+      }
+    }, delay);
+  }
+
   function loadNextBoardQuestion() {
-    if (state.boardAiTimer) { clearTimeout(state.boardAiTimer); state.boardAiTimer = null; }
+    if (state.boardAiTimer) { cancelTimeout(state.boardAiTimer); state.boardAiTimer = null; }
+    stopBoardCountdown(true);
 
     const q = state.session.next(3); // Autentično 3 opcije A, B, C na Tabli!
     state.boardQ = q;
     state.boardPlayerPick = null;
     state.boardChaserPick = null;
     state.boardRevealed = false;
+    state.boardAnimating = false;
     state.boardTurn = 'player';
 
     $('board-q-grade').textContent = `${q.grade}. razred`;
     $('board-q-topic').textContent = q.topicTitle;
     Diagrams.renderDiagram($('board-q-diagram'), q.diagram);
     MathFormat.renderMath($('board-q-text'), q.question);
+    if (typeof Scratchpad !== 'undefined' && Scratchpad.setQuestion) {
+      Scratchpad.setQuestion(q.question);
+    }
 
     $('privacy-curtain').classList.add('hidden');
     $('board-q-body').classList.remove('hidden');
@@ -552,23 +916,7 @@
 
     // U AI modu, pokrećemo virtuelnog Tragača da zaključa svoj odgovor
     if (state.mode === 'ai') {
-      const cfg = AI_CHASERS[state.aiLevel];
-      const delay = cfg.boardDelay[0] + Math.random() * (cfg.boardDelay[1] - cfg.boardDelay[0]);
-      state.boardAiTimer = setTimeout(() => {
-        if (state.screen !== 'board' || state.boardRevealed) return;
-        const aiRight = Math.random() < cfg.accuracy;
-        if (aiRight) {
-          state.boardChaserPick = q.correct;
-        } else {
-          const wrongs = [0, 1, 2].filter((i) => i !== q.correct);
-          state.boardChaserPick = wrongs[Math.floor(Math.random() * wrongs.length)];
-        }
-        Sound.lock();
-        updateDuelPills();
-        if (state.boardPlayerPick !== null) {
-          revealBoardRound();
-        }
-      }, delay);
+      scheduleBoardAiAnswer();
     }
   }
 
@@ -581,21 +929,25 @@
     pPill.classList.toggle('locked', pLocked);
     cPill.classList.toggle('locked', cLocked);
 
-    $('status-player-text').textContent = pLocked
-      ? `${state.playerName}: zaključao 🔒`
-      : `${state.playerName} bira odgovor...`;
+    $('status-player-text').textContent = state.boardPlayerPick === -1
+      ? `${state.playerName}: isteklo vreme`
+      : pLocked
+        ? `${state.playerName}: zaključao 🔒`
+        : `${state.playerName} bira odgovor...`;
 
-    $('status-chaser-text').textContent = cLocked
-      ? `${state.chaserName}: zaključao 🔒`
-      : (state.mode === 'human' && state.twoPInput === 'pass' && state.boardTurn === 'player')
-        ? `${state.chaserName} čeka svoj red`
-        : `${state.chaserName} razmišlja...`;
+    $('status-chaser-text').textContent = state.boardChaserPick === -1
+      ? `${state.chaserName}: isteklo vreme`
+      : cLocked
+        ? `${state.chaserName}: zaključao 🔒`
+        : (state.mode === 'human' && state.twoPInput === 'pass' && state.boardTurn === 'player')
+          ? `${state.chaserName} čeka svoj red`
+          : `${state.chaserName} razmišlja...`;
   }
 
   function renderBoardOptions() {
     const q = state.boardQ;
     const wrap = $('board-options');
-    wrap.innerHTML = '';
+    wrap.textContent = '';
     const isKeys = state.mode === 'human' && state.twoPInput === 'keys';
 
     q.options.forEach((opt, idx) => {
@@ -640,6 +992,8 @@
       updateDuelPills();
       if (state.boardChaserPick !== null) {
         revealBoardRound();
+      } else {
+        startBoardCountdown('chaser');
       }
       return;
     }
@@ -651,6 +1005,12 @@
         state.boardTurn = 'curtain_to_chaser';
         Sound.lock();
         updateDuelPills();
+        // Očisti pomoćni papir pre predaje uređaja Tragaču!
+        if (typeof Scratchpad !== 'undefined') {
+          if (Scratchpad.close) Scratchpad.close();
+          if (Scratchpad.clear) Scratchpad.clear();
+          if (Scratchpad.setQuestion) Scratchpad.setQuestion('');
+        }
         // Odmah sakrij pitanje i prikaži privacy zavesu za Tragača!
         $('board-q-body').classList.add('hidden');
         $('curtain-title').textContent = `Predaj uređaj: ${state.chaserName} (Tragač)`;
@@ -671,6 +1031,9 @@
     $('privacy-curtain').classList.add('hidden');
     $('board-q-body').classList.remove('hidden');
     $('board-turn-badge').textContent = `Na potezu Tragač: ${state.chaserName}`;
+    if (typeof Scratchpad !== 'undefined' && Scratchpad.setQuestion && state.boardQ) {
+      Scratchpad.setQuestion(state.boardQ.question);
+    }
     renderBoardOptions(); // potpuno čista dugmad bez ikakve oznake šta je Takmičar izabrao!
     updateDuelPills();
   }
@@ -678,10 +1041,14 @@
   function revealBoardRound() {
     if (state.boardRevealed) return;
     state.boardRevealed = true;
+    state.boardAnimating = true;
     state.boardTurn = 'reveal';
-    if (state.boardAiTimer) { clearTimeout(state.boardAiTimer); state.boardAiTimer = null; }
+    if (state.boardAiTimer) { cancelTimeout(state.boardAiTimer); state.boardAiTimer = null; }
+    stopBoardCountdown(true);
 
     const q = state.boardQ;
+    const pTimedOut = state.boardPlayerPick === -1;
+    const cTimedOut = state.boardChaserPick === -1;
     const pRight = state.boardPlayerPick === q.correct;
     const cRight = state.boardChaserPick === q.correct;
 
@@ -690,7 +1057,7 @@
       btn.disabled = true;
       btn.classList.remove('selected-player');
       const badges = btn.querySelector('.option-badges');
-      badges.innerHTML = '';
+      badges.textContent = '';
 
       if (idx === state.boardPlayerPick) {
         const tag = document.createElement('span');
@@ -713,56 +1080,73 @@
     });
 
     const summaryParts = [];
+    // Korak 1: Pomera se Takmičar (.step-pop)
     if (pRight) {
       state.playerPos += 1;
       state.boardCorrect += 1;
       summaryParts.push(`✓ ${state.playerName} tačno (+1 korak ka Bazi)`);
+      renderLiveBoard({ animatePlayer: true });
+      Sound.correct();
     } else {
-      summaryParts.push(`✗ ${state.playerName} pogrešno (ostaje na mestu)`);
+      summaryParts.push(pTimedOut
+        ? `✗ ${state.playerName} — isteklo vreme (ostaje na mestu)`
+        : `✗ ${state.playerName} pogrešno (ostaje na mestu)`);
+      renderLiveBoard();
+      Sound.wrong();
       state.mistakes.push({
         phase: 'Tabla za beg',
         grade: q.grade,
         topic: q.topicTitle,
         question: q.question,
-        chosen: q.options[state.boardPlayerPick] || '—',
+        chosen: pTimedOut ? 'Isteklo vreme' : (q.options[state.boardPlayerPick] || '—'),
         correct: q.answerText,
         explanation: q.explanation
       });
     }
 
-    if (cRight) {
-      state.chaserPos += 1;
-      summaryParts.push(`Tragač tačno (+1 korak bliže)`);
-    } else {
-      summaryParts.push(`Tragač pogrešno (stao je!)`);
-    }
+    // Korak 2: Posle 360 ms pomera se Tragač (.chaser-drop + Sound.chaserStep)
+    scheduleTimeout(() => {
+      state.boardAnimating = false;
+      if (state.screen !== 'board') return;
 
-    renderLiveBoard();
+      if (cRight) {
+        state.chaserPos += 1;
+        summaryParts.push('Tragač tačno (+1 korak bliže)');
+        renderLiveBoard({ animateChaser: true });
+        Sound.chaserStep();
+      } else {
+        summaryParts.push(cTimedOut
+          ? 'Tragač — isteklo vreme (stao je!)'
+          : 'Tragač pogrešno (stao je!)');
+        renderLiveBoard();
+      }
 
-    const escaped = state.playerPos >= BOARD_BASE_POS;
-    const caught = !escaped && state.chaserPos >= state.playerPos;
+      const escaped = state.playerPos >= BOARD_BASE_POS;
+      const caught = !escaped && state.chaserPos >= state.playerPos;
 
-    if (escaped) {
-      Sound.victory();
-      $('board-reveal-summary').textContent = `🎉 POBEGAO SI! ${state.playerName} ulazi u Finalnu poteru sa ${fmtMoney(state.stake)}!`;
-      $('btn-board-next').textContent = 'Idi na Finalnu poteru →';
-    } else if (caught) {
-      Sound.caught();
-      $('board-reveal-summary').textContent = `🚨 UHVAĆEN! ${state.chaserName} te je sustigao na polju ${state.playerPos}.`;
-      $('btn-board-next').textContent = 'Pogledaj završni izveštaj →';
-    } else {
-      if (pRight) Sound.correct();
-      else if (cRight) Sound.chaserStep();
-      else Sound.wrong();
-      $('board-reveal-summary').textContent = summaryParts.join(' · ');
-      $('btn-board-next').textContent = 'Sledeće pitanje →';
-    }
+      if (escaped) {
+        Sound.victory();
+        $('board-reveal-summary').textContent = `🎉 POBEGAO SI! ${state.playerName} ulazi u Finalnu poteru sa ${fmtMoney(state.stake)}!`;
+        $('btn-board-next').textContent = 'Idi na Finalnu poteru →';
+      } else if (caught) {
+        Sound.caught();
+        $('board-reveal-summary').textContent = `🚨 UHVAĆEN! ${state.chaserName} te je sustigao na polju ${state.playerPos}.`;
+        $('btn-board-next').textContent = 'Pogledaj završni izveštaj →';
+      } else {
+        $('board-reveal-summary').textContent = summaryParts.join(' · ');
+        const isPass = state.mode === 'human' && state.twoPInput === 'pass';
+        $('btn-board-next').textContent = isPass
+          ? `Sledeće pitanje (preuzima ${state.playerName}) →`
+          : 'Sledeće pitanje →';
+      }
 
-    MathFormat.renderMath($('board-reveal-explanation'), `Postupak: ${q.explanation}`);
-    $('board-reveal-box').classList.remove('hidden');
+      MathFormat.renderMath($('board-reveal-explanation'), `Postupak: ${q.explanation}`);
+      $('board-reveal-box').classList.remove('hidden');
+    }, 360);
   }
 
   function handleBoardNextClick() {
+    if (state.boardAnimating) return;
     Sound.click();
     if (state.playerPos >= BOARD_BASE_POS) {
       setupFinalChasePlayerHalf();
@@ -813,11 +1197,16 @@
     state.finalPlayerSteps = 1; // 1 korak prednosti za 1 takmičara
     state.finalChaserSteps = 0;
     state.finalLocked = false;
+    state.waitingPushbackResume = false;
+    state.currentStreak = 0;
 
     $('final-prize').textContent = fmtMoney(state.stake);
     $('final-timer').textContent = fmtTime(120);
     $('final-timer-box').classList.remove('urgent', 'paused');
+    $('final-timer-paused').classList.add('hidden');
+    $('pushback-resume-wrap').classList.add('hidden');
 
+    $('final-intro-card').classList.remove('is-chaser-intro');
     $('final-intro-title').textContent = `Finalna potera — ${state.playerName}, tvoja 2 minuta!`;
     $('final-intro-desc').textContent =
       `Krećeš sa 1 korakom prednosti. Odgovori na što više matematičkih pitanja u 2 minuta kako bi napravio prednost koju ${state.chaserName} neće moći da stigne!`;
@@ -829,16 +1218,11 @@
     showScreen('final');
   }
 
-  function beginFinalPlayerClock() {
-    Sound.lock();
-    $('final-intro-card').classList.add('hidden');
-    $('final-play-card').classList.remove('hidden');
-    $('pushback-banner').classList.add('hidden');
-    $('final-ai-thinking').classList.add('hidden');
-    $('final-rapid-footer').classList.remove('hidden');
-
-    loadNextFinalQuestion();
-
+  function startFinalPlayerInterval() {
+    if (state.finalTimerId) {
+      clearInterval(state.finalTimerId);
+      state.finalTimerId = null;
+    }
     state.finalTimerId = setInterval(() => {
       state.finalTimeLeft -= 1;
       $('final-timer').textContent = fmtTime(state.finalTimeLeft);
@@ -854,16 +1238,46 @@
     }, 1000);
   }
 
+  function beginFinalPlayerClock() {
+    if (state.finalTimerId) {
+      clearInterval(state.finalTimerId);
+      state.finalTimerId = null;
+    }
+    Sound.lock();
+    $('final-intro-card').classList.add('hidden');
+    $('final-play-card').classList.remove('hidden');
+    $('pushback-banner').classList.add('hidden');
+    $('pushback-resume-wrap').classList.add('hidden');
+    $('final-ai-thinking').classList.add('hidden');
+    $('final-rapid-footer').classList.remove('hidden');
+
+    state.currentStreak = 0;
+    updateStreakHUD();
+    loadNextFinalQuestion();
+    startFinalPlayerInterval();
+  }
+
   function setupFinalChaseChaserHalf() {
     clearAllTimers();
     state.finalPhase = 'chaser';
     state.finalTimeLeft = 120;
     state.finalChaserSteps = 0;
     state.finalLocked = false;
+    state.waitingPushbackResume = false;
+    state.currentStreak = 0;
+    updateStreakHUD();
+
+    if (state.mode === 'human' && typeof Scratchpad !== 'undefined') {
+      if (Scratchpad.clear) Scratchpad.clear();
+      if (Scratchpad.setQuestion) Scratchpad.setQuestion('');
+    }
 
     $('final-timer').textContent = fmtTime(120);
     $('final-timer-box').classList.remove('urgent', 'paused');
+    $('final-timer-paused').classList.add('hidden');
+    $('pushback-resume-wrap').classList.add('hidden');
 
+    $('final-intro-card').classList.add('is-chaser-intro');
     $('final-intro-title').textContent = `Sada juri ${state.chaserName}! Cilj: ${state.finalPlayerSteps} koraka`;
     $('final-intro-desc').textContent = state.mode === 'ai'
       ? `${state.chaserName} ima 2 minuta da stigne tvojih ${state.finalPlayerSteps} koraka. Svaki put kada pogreši, vreme se zaustavlja i dobijaš šansu da ga vratiš 1 korak unazad!`
@@ -876,8 +1290,12 @@
   }
 
   function startFinalChaserClock() {
-    if (state.finalTimerId) clearInterval(state.finalTimerId);
+    if (state.finalTimerId) {
+      clearInterval(state.finalTimerId);
+      state.finalTimerId = null;
+    }
     $('final-timer-box').classList.remove('paused');
+    $('final-timer-paused').classList.add('hidden');
 
     state.finalTimerId = setInterval(() => {
       state.finalTimeLeft -= 1;
@@ -889,7 +1307,7 @@
       if (state.finalTimeLeft <= 0) {
         clearInterval(state.finalTimerId);
         state.finalTimerId = null;
-        if (state.finalAiTimer) { clearTimeout(state.finalAiTimer); state.finalAiTimer = null; }
+        if (state.finalAiTimer) { cancelTimeout(state.finalAiTimer); state.finalAiTimer = null; }
         showEndResult(true, 'won_final');
       }
     }, 1000);
@@ -900,14 +1318,42 @@
     $('final-intro-card').classList.add('hidden');
     $('final-play-card').classList.remove('hidden');
     $('pushback-banner').classList.add('hidden');
+    $('pushback-resume-wrap').classList.add('hidden');
 
     startFinalChaserClock();
     loadNextFinalQuestion();
   }
 
+  function scheduleFinalAiAnswer() {
+    const isAiChasing = state.finalPhase === 'chaser' && state.mode === 'ai';
+    if (!isAiChasing || state.screen !== 'final' || state.finalTimeLeft <= 0) return;
+    if (state.finalAiTimer) {
+      cancelTimeout(state.finalAiTimer);
+      state.finalAiTimer = null;
+    }
+    const q = state.finalQ;
+    if (!q) return;
+    const cfg = AI_CHASERS[state.aiLevel];
+    $('final-ai-status').textContent = `${state.chaserName} rešava zadatak...`;
+    const delay = cfg.finalDelay[0] + Math.random() * (cfg.finalDelay[1] - cfg.finalDelay[0]);
+    state.finalAiTimer = scheduleTimeout(() => {
+      state.finalAiTimer = null;
+      if (state.screen !== 'final' || state.finalPhase !== 'chaser' || state.finalTimeLeft <= 0) return;
+      const aiRight = Math.random() < cfg.accuracy;
+      if (aiRight) {
+        handleFinalAiSuccess();
+      } else {
+        const wrongs = [0, 1, 2, 3].filter((i) => i !== q.correct);
+        const aiWrongPick = wrongs[Math.floor(Math.random() * wrongs.length)];
+        triggerPushback(aiWrongPick, false);
+      }
+    }, delay);
+  }
+
   function loadNextFinalQuestion() {
-    if (state.finalAiTimer) { clearTimeout(state.finalAiTimer); state.finalAiTimer = null; }
+    if (state.finalAiTimer) { cancelTimeout(state.finalAiTimer); state.finalAiTimer = null; }
     state.finalLocked = false;
+    state.waitingPushbackResume = false;
     state.pushbackEliminated = -1;
 
     const q = state.session.next(4);
@@ -919,36 +1365,27 @@
     $('final-q-feedback').className = 'inline-feedback';
     Diagrams.renderDiagram($('final-q-diagram'), q.diagram);
     MathFormat.renderMath($('final-q-text'), q.question);
+    if (typeof Scratchpad !== 'undefined' && Scratchpad.setQuestion) {
+      Scratchpad.setQuestion(q.question);
+    }
 
     const isAiChasing = state.finalPhase === 'chaser' && state.mode === 'ai';
     $('final-ai-thinking').classList.toggle('hidden', !isAiChasing);
     $('final-rapid-footer').classList.toggle('hidden', isAiChasing);
     $('pushback-banner').classList.add('hidden');
+    $('pushback-resume-wrap').classList.add('hidden');
 
     renderFinalOptions(isAiChasing, -1);
 
     if (isAiChasing) {
-      const cfg = AI_CHASERS[state.aiLevel];
-      $('final-ai-status').textContent = `${state.chaserName} rešava zadatak...`;
-      const delay = cfg.finalDelay[0] + Math.random() * (cfg.finalDelay[1] - cfg.finalDelay[0]);
-      state.finalAiTimer = setTimeout(() => {
-        if (state.screen !== 'final' || state.finalPhase !== 'chaser' || state.finalTimeLeft <= 0) return;
-        const aiRight = Math.random() < cfg.accuracy;
-        if (aiRight) {
-          handleFinalAiSuccess();
-        } else {
-          const wrongs = [0, 1, 2, 3].filter((i) => i !== q.correct);
-          const aiWrongPick = wrongs[Math.floor(Math.random() * wrongs.length)];
-          triggerPushback(aiWrongPick);
-        }
-      }, delay);
+      scheduleFinalAiAnswer();
     }
   }
 
   function renderFinalOptions(disabledAll, eliminatedIdx) {
     const q = state.finalQ;
     const wrap = $('final-options');
-    wrap.innerHTML = '';
+    wrap.textContent = '';
 
     q.options.forEach((opt, idx) => {
       const btn = document.createElement('button');
@@ -985,35 +1422,49 @@
 
     if (state.finalChaserSteps >= state.finalPlayerSteps) {
       clearAllTimers();
-      setTimeout(() => showEndResult(false, 'caught_in_final'), 700);
+      scheduleTimeout(() => showEndResult(false, 'caught_in_final'), 700);
       return;
     }
 
-    setTimeout(() => {
+    scheduleTimeout(() => {
       if (state.screen === 'final' && state.finalPhase === 'chaser' && state.finalTimeLeft > 0) {
         loadNextFinalQuestion();
       }
     }, 550);
   }
 
-  function triggerPushback(chaserWrongIdx) {
+  function triggerPushback(chaserWrongIdx, wasSkip) {
     // Zaustavi sat Tragača!
     if (state.finalTimerId) { clearInterval(state.finalTimerId); state.finalTimerId = null; }
-    if (state.finalAiTimer) { clearTimeout(state.finalAiTimer); state.finalAiTimer = null; }
+    if (state.finalAiTimer) { cancelTimeout(state.finalAiTimer); state.finalAiTimer = null; }
 
     state.finalPhase = 'pushback';
     state.finalLocked = false;
+    state.waitingPushbackResume = false;
     state.pushbackEliminated = chaserWrongIdx;
 
     Sound.wrong();
     $('final-timer-box').classList.add('paused');
     $('final-ai-thinking').classList.add('hidden');
     $('final-rapid-footer').classList.add('hidden');
+    $('pushback-resume-wrap').classList.add('hidden');
     $('pushback-banner').classList.remove('hidden');
-    $('pushback-sub').textContent = `${state.chaserName} je pogrešio! Na potezu je ${state.playerName}: odgovori tačno da vratiš Tragača 1 korak unazad.`;
+    const actionText = wasSkip ? 'je preskočio' : 'je pogrešio';
+    $('pushback-sub').textContent = `${state.chaserName} ${actionText}! Na potezu je ${state.playerName}: odgovori tačno da vratiš Tragača 1 korak unazad.`;
 
     renderFinalTrack();
     renderFinalOptions(false, chaserWrongIdx);
+  }
+
+  function resumeAfterPushback() {
+    if (!state.waitingPushbackResume || state.screen !== 'final') return;
+    Sound.lock();
+    state.waitingPushbackResume = false;
+    $('pushback-resume-wrap').classList.add('hidden');
+    state.finalPhase = 'chaser';
+    renderFinalTrack();
+    startFinalChaserClock();
+    loadNextFinalQuestion();
   }
 
   function handleFinalOptionClick(idx) {
@@ -1027,6 +1478,8 @@
       state.finalLocked = true;
       const btns = $('final-options').querySelectorAll('.option-btn');
       btns.forEach((b) => { b.disabled = true; });
+
+      recordStreak(isRight);
 
       if (isRight) {
         state.finalPlayerSteps += 1;
@@ -1052,7 +1505,7 @@
       }
 
       renderFinalTrack();
-      setTimeout(() => {
+      scheduleTimeout(() => {
         if (state.screen === 'final' && state.finalPhase === 'player' && state.finalTimeLeft > 0) {
           loadNextFinalQuestion();
         }
@@ -1075,17 +1528,17 @@
 
         if (state.finalChaserSteps >= state.finalPlayerSteps) {
           clearAllTimers();
-          setTimeout(() => showEndResult(false, 'caught_in_final'), 650);
+          scheduleTimeout(() => showEndResult(false, 'caught_in_final'), 650);
           return;
         }
-        setTimeout(() => {
+        scheduleTimeout(() => {
           if (state.screen === 'final' && state.finalPhase === 'chaser' && state.finalTimeLeft > 0) {
             loadNextFinalQuestion();
           }
         }, 380);
       } else {
         // Čovek-Tragač pogrešio ili preskočio -> VRAĆANJE TRAGAČA!
-        triggerPushback(isSkip ? -1 : idx);
+        triggerPushback(isSkip ? -1 : idx, isSkip);
       }
       return;
     }
@@ -1105,7 +1558,7 @@
         } else {
           state.finalPlayerSteps += 1;
           state.finalPushbacks += 1;
-          $('final-q-feedback').textContent = `BRAVO! +1 dodatni korak prednosti!`;
+          $('final-q-feedback').textContent = 'BRAVO! +1 dodatni korak prednosti!';
         }
         $('final-q-feedback').className = 'inline-feedback ok';
         Sound.pushback();
@@ -1118,7 +1571,15 @@
       }
 
       renderFinalTrack();
-      setTimeout(() => {
+
+      // U 2P modu sat ostaje PAUZIRAN dok Tragač ne preuzme uređaj i klikne dugme!
+      if (state.mode === 'human') {
+        state.waitingPushbackResume = true;
+        $('pushback-resume-wrap').classList.remove('hidden');
+        return;
+      }
+
+      scheduleTimeout(() => {
         if (state.screen !== 'final') return;
         state.finalPhase = 'chaser';
         renderFinalTrack();
@@ -1157,14 +1618,18 @@
     $('res-board-score').textContent = String(state.boardCorrect);
     $('res-final-score').textContent = reason === 'caught_on_board' ? '—' : String(state.finalPlayerSteps);
     $('res-pushbacks').textContent = String(state.finalPushbacks);
+    const streakEl = $('res-best-streak');
+    if (streakEl) {
+      streakEl.textContent = state.bestStreak >= 3 ? `🔥 ${state.bestStreak}` : String(state.bestStreak);
+    }
 
     saveRecord(state.grade, wonPrize, playerWon);
     refreshCurriculumPanel();
 
-    // Lista grešaka za učenje
+    // Lista grešaka za učenje (bezbedno DOM kreiranje bez innerHTML)
     const mPanel = $('mistakes-panel');
     const mList = $('mistakes-list');
-    mList.innerHTML = '';
+    mList.textContent = '';
     if (state.mistakes.length > 0) {
       mPanel.classList.remove('hidden');
       state.mistakes.forEach((m) => {
@@ -1173,7 +1638,17 @@
 
         const meta = document.createElement('div');
         meta.className = 'q-meta';
-        meta.innerHTML = `<span class="meta-chip">${m.phase}</span><span class="meta-chip meta-chip-subtle">${m.grade}. razred · ${m.topic}</span>`;
+
+        const phaseChip = document.createElement('span');
+        phaseChip.className = 'meta-chip';
+        phaseChip.textContent = String(m.phase || '');
+
+        const topicChip = document.createElement('span');
+        topicChip.className = 'meta-chip meta-chip-subtle';
+        topicChip.textContent = `${m.grade}. razred · ${m.topic}`;
+
+        meta.appendChild(phaseChip);
+        meta.appendChild(topicChip);
 
         const qEl = document.createElement('div');
         qEl.className = 'mistake-q';
@@ -1214,6 +1689,8 @@
   }
 
   function launchConfetti() {
+    if (prefersReducedMotion()) return;
+    stopConfetti();
     const canvas = $('confetti-canvas');
     if (!canvas) return;
     canvas.classList.remove('hidden');
@@ -1245,15 +1722,157 @@
         ctx.restore();
       });
       frames++;
-      if (frames < 140) requestAnimationFrame(tick);
-      else canvas.classList.add('hidden');
+      if (frames < 140) {
+        state.confettiRafId = requestAnimationFrame(tick);
+      } else {
+        state.confettiRafId = null;
+        canvas.classList.add('hidden');
+      }
     }
-    requestAnimationFrame(tick);
+    state.confettiRafId = requestAnimationFrame(tick);
+  }
+
+  /* ==================== POMOĆNI PAPIR (PAUZA SATA U AI MODU) ==================== */
+  function handleScratchpadOpen() {
+    const pauseNote = $('scratch-pause-note');
+    if (state.mode !== 'ai') {
+      if (pauseNote) pauseNote.classList.add('hidden');
+      return;
+    }
+
+    if (state.screen === 'cashbuilder' && state.cbTimerId) {
+      clearInterval(state.cbTimerId);
+      state.cbTimerId = null;
+      state.scratchPausedTarget = 'cashbuilder';
+      $('cb-timer-box').classList.add('paused');
+      $('cb-timer-paused').classList.remove('hidden');
+      if (pauseNote) pauseNote.classList.remove('hidden');
+      return;
+    }
+
+    if (state.screen === 'final' && state.finalTimerId) {
+      clearInterval(state.finalTimerId);
+      state.finalTimerId = null;
+      if (state.finalAiTimer) {
+        cancelTimeout(state.finalAiTimer);
+        state.finalAiTimer = null;
+      }
+      state.scratchPausedTarget = state.finalPhase === 'player' ? 'final-player' : 'final-chaser';
+      $('final-timer-box').classList.add('paused');
+      $('final-timer-paused').classList.remove('hidden');
+      if (pauseNote) pauseNote.classList.remove('hidden');
+      return;
+    }
+
+    if (state.screen === 'board' && !state.boardRevealed && (state.boardCountdownId || state.boardAiTimer)) {
+      if (state.boardCountdownId) {
+        clearInterval(state.boardCountdownId);
+        state.boardCountdownId = null;
+      }
+      if (state.boardAiTimer) {
+        cancelTimeout(state.boardAiTimer);
+        state.boardAiTimer = null;
+      }
+      state.scratchPausedTarget = 'board';
+      if (pauseNote) pauseNote.classList.remove('hidden');
+      return;
+    }
+
+    if (pauseNote) pauseNote.classList.add('hidden');
+  }
+
+  function handleScratchpadClose() {
+    const pauseNote = $('scratch-pause-note');
+    if (pauseNote) pauseNote.classList.add('hidden');
+
+    const target = state.scratchPausedTarget;
+    state.scratchPausedTarget = null;
+    if (!target || state.mode !== 'ai') return;
+
+    if (target === 'cashbuilder' && state.screen === 'cashbuilder' && state.cbTimeLeft > 0) {
+      $('cb-timer-box').classList.remove('paused');
+      $('cb-timer-paused').classList.add('hidden');
+      startCashBuilderInterval();
+    } else if (target === 'final-player' && state.screen === 'final' && state.finalPhase === 'player' && state.finalTimeLeft > 0) {
+      $('final-timer-box').classList.remove('paused');
+      $('final-timer-paused').classList.add('hidden');
+      startFinalPlayerInterval();
+    } else if (target === 'final-chaser' && state.screen === 'final' && state.finalPhase === 'chaser' && state.finalTimeLeft > 0) {
+      $('final-timer-box').classList.remove('paused');
+      $('final-timer-paused').classList.add('hidden');
+      startFinalChaserClock();
+      scheduleFinalAiAnswer();
+    } else if (target === 'board' && state.screen === 'board' && !state.boardRevealed) {
+      if (state.boardCountdownRemainingMs > 0 && state.boardCountdownWaitingFor) {
+        resumeBoardCountdown();
+      }
+      if (state.boardChaserPick === null) {
+        scheduleBoardAiAnswer();
+      }
+    }
   }
 
   /* ==================== TASTATURA ==================== */
+  function getOpenModal() {
+    const ids = ['modal-scratchpad', 'modal-curriculum', 'modal-rules'];
+    for (let i = 0; i < ids.length; i++) {
+      const el = $(ids[i]);
+      if (el && !el.classList.contains('hidden')) return el;
+    }
+    return null;
+  }
+
   function handleGlobalKeydown(e) {
-    if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
+    // 1. Ako je bilo koji modal otvoren: samo Escape ga zatvara, sve ostalo ignorišemo
+    const openModal = getOpenModal();
+    if (openModal) {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        if (openModal.id === 'modal-scratchpad' && typeof Scratchpad !== 'undefined' && Scratchpad.close) {
+          Scratchpad.close();
+        } else {
+          openModal.classList.add('hidden');
+        }
+      }
+      return;
+    }
+
+    // 2. Ignoriši držanje tastera i kombinacije sa modifikatorima
+    if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.tagName === 'SELECT')) return;
+
+    // 3. Enter prečice za glavne korake toka igre
+    if (e.key === 'Enter') {
+      const interactive = e.target && e.target.closest ? e.target.closest('button, a') : null;
+      if (interactive && !interactive.disabled) return;
+
+      if (state.screen === 'cashbuilder' && !$('cb-intro-card').classList.contains('hidden')) {
+        e.preventDefault();
+        beginCashBuilder();
+        return;
+      }
+      if (state.screen === 'board' && !$('privacy-curtain').classList.contains('hidden')) {
+        e.preventDefault();
+        revealChaserTurnPassAndPlay();
+        return;
+      }
+      if (state.screen === 'board' && state.boardRevealed && !state.boardAnimating && !$('board-reveal-box').classList.contains('hidden')) {
+        e.preventDefault();
+        handleBoardNextClick();
+        return;
+      }
+      if (state.screen === 'final' && !$('final-intro-card').classList.contains('hidden')) {
+        e.preventDefault();
+        if (state.finalPhase === 'player') beginFinalPlayerClock();
+        else beginFinalChaserRun();
+        return;
+      }
+      if (state.screen === 'final' && state.waitingPushbackResume && !$('pushback-resume-wrap').classList.contains('hidden')) {
+        e.preventDefault();
+        resumeAfterPushback();
+        return;
+      }
+    }
 
     // Faza 1: Brzopotezna (1-4 i Space za Dalje)
     if (state.screen === 'cashbuilder' && !$('cb-play-card').classList.contains('hidden')) {
@@ -1277,6 +1896,7 @@
           Sound.lock();
           updateDuelPills();
           if (state.boardChaserPick !== null) revealBoardRound();
+          else startBoardCountdown('chaser');
         } else if (['8', '9', '0'].includes(e.key) && state.boardChaserPick === null) {
           e.preventDefault();
           const map = { '8': 0, '9': 1, '0': 2 };
@@ -1284,6 +1904,7 @@
           Sound.lock();
           updateDuelPills();
           if (state.boardPlayerPick !== null) revealBoardRound();
+          else startBoardCountdown('player');
         }
       } else if (state.mode === 'ai' || (state.mode === 'human' && state.twoPInput === 'pass' && $('privacy-curtain').classList.contains('hidden'))) {
         const keyMap = { '1': 0, '2': 1, '3': 2, a: 0, b: 1, c: 2, A: 0, B: 1, C: 2 };
@@ -1298,7 +1919,7 @@
     // Faza 3: Finalna potera (1-4 i Space za Dalje)
     if (state.screen === 'final' && !$('final-play-card').classList.contains('hidden')) {
       const isAiChasing = state.finalPhase === 'chaser' && state.mode === 'ai';
-      if (isAiChasing) return;
+      if (isAiChasing || state.waitingPushbackResume) return;
       if (['1', '2', '3', '4'].includes(e.key)) {
         const idx = Number(e.key) - 1;
         if (state.finalPhase === 'pushback' && idx === state.pushbackEliminated) return;
@@ -1331,9 +1952,9 @@
         Sound.click();
         state.mode = btn.dataset.mode;
         $('mode-ai').classList.toggle('active', state.mode === 'ai');
-        $('mode-ai').setAttribute('aria-pressed', String(state.mode === 'ai'));
+        $('mode-ai').setAttribute('aria-checked', String(state.mode === 'ai'));
         $('mode-human').classList.toggle('active', state.mode === 'human');
-        $('mode-human').setAttribute('aria-pressed', String(state.mode === 'human'));
+        $('mode-human').setAttribute('aria-checked', String(state.mode === 'human'));
         $('ai-options').classList.toggle('hidden', state.mode !== 'ai');
         $('human-options').classList.toggle('hidden', state.mode !== 'human');
         $('chaser-name-wrap').classList.toggle('hidden', state.mode !== 'human');
@@ -1345,7 +1966,11 @@
       btn.addEventListener('click', () => {
         Sound.click();
         state.aiLevel = btn.dataset.level;
-        document.querySelectorAll('#ai-level-group .chaser-pill').forEach((b) => b.classList.toggle('active', b === btn));
+        document.querySelectorAll('#ai-level-group .chaser-pill').forEach((b) => {
+          const isActive = b === btn;
+          b.classList.toggle('active', isActive);
+          b.setAttribute('aria-checked', String(isActive));
+        });
       });
     });
 
@@ -1355,7 +1980,9 @@
         Sound.click();
         state.twoPInput = btn.dataset.input;
         $('input-pass').classList.toggle('active', state.twoPInput === 'pass');
+        $('input-pass').setAttribute('aria-checked', String(state.twoPInput === 'pass'));
         $('input-keys').classList.toggle('active', state.twoPInput === 'keys');
+        $('input-keys').setAttribute('aria-checked', String(state.twoPInput === 'keys'));
       });
     });
 
@@ -1369,11 +1996,13 @@
       });
     });
 
-    // Start, Home
+    // Start, Home (sa potvrdom kad je partija aktivna)
     $('btn-start-game').addEventListener('click', startNewMatch);
     $('btn-home').addEventListener('click', () => {
-      clearAllTimers();
-      showScreen('lobby');
+      if (isMatchActive()) {
+        if (!window.confirm('Napustiti trenutnu partiju i vratiti se na početak?')) return;
+      }
+      returnToLobby();
     });
 
     // Faza 1
@@ -1386,11 +2015,12 @@
       $('custom-high-val').textContent = fmtMoney(state.offers.high);
     });
     $('btn-high-plus').addEventListener('click', () => {
-      state.offers.high = Math.min(500000, state.offers.high + 10000);
+      const maxHigh = Math.max(500000, state.offers.mid * 5);
+      state.offers.high = Math.min(maxHigh, state.offers.high + 10000);
       $('custom-high-val').textContent = fmtMoney(state.offers.high);
     });
     $('btn-low-minus').addEventListener('click', () => {
-      state.offers.low = Math.max(1000, state.offers.low - 5000);
+      state.offers.low = Math.max(5000, state.offers.low - 5000);
       $('custom-low-val').textContent = fmtMoney(state.offers.low);
     });
     $('btn-low-plus').addEventListener('click', () => {
@@ -1419,13 +2049,11 @@
       else beginFinalChaserRun();
     });
     $('btn-final-skip').addEventListener('click', () => handleFinalOptionClick(-1));
+    $('btn-pushback-resume').addEventListener('click', resumeAfterPushback);
 
     // Rezultat
     $('btn-play-again').addEventListener('click', startNewMatch);
-    $('btn-back-lobby').addEventListener('click', () => {
-      clearAllTimers();
-      showScreen('lobby');
-    });
+    $('btn-back-lobby').addEventListener('click', returnToLobby);
 
     // Modal: Godišnji plan i test datuma
     const openCurrModal = () => {
@@ -1434,6 +2062,11 @@
       const mm = String(d.getMonth() + 1).padStart(2, '0');
       const dd = String(d.getDate()).padStart(2, '0');
       $('input-sim-date').value = `${yyyy}-${mm}-${dd}`;
+      const locked = isMatchActive();
+      $('input-sim-date').disabled = locked;
+      $('btn-reset-today').disabled = locked;
+      const lockedNote = $('date-sim-locked-note');
+      if (lockedNote) lockedNote.classList.toggle('hidden', !locked);
       renderCurriculumModal(state.grade);
       $('modal-curriculum').classList.remove('hidden');
     };
@@ -1445,6 +2078,7 @@
     });
 
     $('input-sim-date').addEventListener('change', (e) => {
+      if (isMatchActive()) return;
       if (e.target.value) {
         const [y, m, d] = e.target.value.split('-').map(Number);
         state.customDate = new Date(y, m - 1, d);
@@ -1452,15 +2086,28 @@
         state.customDate = null;
       }
       refreshCurriculumPanel();
-      renderCurriculumModal(state.grade);
+      renderCurriculumModal(state.modalGrade);
     });
 
     $('btn-reset-today').addEventListener('click', () => {
+      if (isMatchActive()) return;
       state.customDate = null;
       const now = new Date();
       $('input-sim-date').value = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
       refreshCurriculumPanel();
-      renderCurriculumModal(state.grade);
+      renderCurriculumModal(state.modalGrade);
+    });
+
+    // Modal: Kako se igra? (Pravila)
+    const openRulesModal = () => {
+      Sound.click();
+      $('modal-rules').classList.remove('hidden');
+    };
+    $('btn-rules-top').addEventListener('click', openRulesModal);
+    $('btn-phase-rules').addEventListener('click', openRulesModal);
+    $('btn-rules-close').addEventListener('click', () => $('modal-rules').classList.add('hidden'));
+    $('modal-rules').addEventListener('click', (e) => {
+      if (e.target === $('modal-rules')) $('modal-rules').classList.add('hidden');
     });
 
     // Tema i zvuk
@@ -1484,7 +2131,10 @@
     Icons.hydrateIcons(document);
     syncThemeIcon();
     syncMuteIcon();
-    Scratchpad.initScratchpad();
+    Scratchpad.initScratchpad({
+      onOpen: handleScratchpadOpen,
+      onClose: handleScratchpadClose
+    });
     bindEvents();
     refreshCurriculumPanel();
 
